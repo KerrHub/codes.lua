@@ -1,10 +1,11 @@
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
-local AssetService = game:GetService("AssetService")
-local HttpService = game:GetService("HttpService")
 local CoreGui = game:GetService("CoreGui")
 
+local LocalPlayer = Players.LocalPlayer
 local TargetGui = (gethui and gethui()) or CoreGui
 if TargetGui:FindFirstChild("KerrHubUI") then
 	TargetGui.KerrHubUI:Destroy()
@@ -22,6 +23,8 @@ local Theme = {
 }
 
 local LOGO_URL = "https://raw.githubusercontent.com/KerrHub/Kerrhub.png/refs/heads/main/2f08b843f04c28f61a85d3f16544539e.jpg"
+local DISCORD_INVITE = "https://discord.gg/QxRKp9wNeE"
+local CLICK_SOUND_ID = "rbxassetid://15675059323"
 
 local function GetImageAsset(url, fileName)
 	if writefile and getcustomasset then
@@ -43,58 +46,6 @@ local function GetImageAsset(url, fileName)
 	return url
 end
 
-local function BuildCardImageEditable()
-	if not AssetService or not AssetService.CreateEditableImage then
-		return nil
-	end
-	local ok, editable = pcall(function()
-		return AssetService:CreateEditableImage({ Size = Vector2.new(16, 16) })
-	end)
-	if not ok or not editable then
-		return nil
-	end
-
-	local function drawPixel(x, y, r, g, b, a)
-		if x < 0 or x >= 16 or y < 0 or y >= 16 then return end
-		pcall(function()
-			editable:WritePixels(Vector2.new(x, y), Vector2.new(1, 1), { r, g, b, a or 1 })
-		end)
-	end
-
-	-- Card border (0..15 x, 2..13 y)
-	for x = 0, 15 do
-		for y = 2, 13 do
-			if x == 0 or x == 15 or y == 2 or y == 13 then
-				drawPixel(x, y, 1, 1, 1, 1)
-			end
-		end
-	end
-
-	-- Sun / circle around (4.5, 5.5)
-	for x = 3, 6 do
-		for y = 4, 7 do
-			local dx = (x + 0.5) - 4.5
-			local dy = (y + 0.5) - 5.5
-			if (dx * dx + dy * dy) <= 2.25 then
-				drawPixel(x, y, 1, 1, 1, 1)
-			end
-		end
-	end
-
-	-- Mountain / landscape line inside card
-	local pts = {
-		{ 1, 12 }, { 2, 11 }, { 3, 10 }, { 4, 9 }, { 5, 8 }, { 6, 9 },
-		{ 7, 10 }, { 8, 9 }, { 9, 8 }, { 10, 9 }, { 11, 10 }, { 12, 9 },
-		{ 13, 10 }, { 14, 11 },
-	}
-	for _, p in ipairs(pts) do
-		drawPixel(p[1], p[2], 1, 1, 1, 1)
-	end
-
-	return editable
-end
-
-local CardImageEditable = BuildCardImageEditable()
 local LogoAssetId = GetImageAsset(LOGO_URL, "kerr_hub_toggle_logo.jpg")
 
 local ScreenGui = Instance.new("ScreenGui")
@@ -102,6 +53,24 @@ ScreenGui.Name = "KerrHubUI"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = TargetGui
+
+local ClickSoundEnabled = true
+local ClickSound = Instance.new("Sound")
+ClickSound.Name = "KerrHubClickSound"
+ClickSound.SoundId = CLICK_SOUND_ID
+ClickSound.Volume = 0.55
+ClickSound.RollOffMode = Enum.RollOffMode.Linear
+ClickSound.Parent = SoundService
+
+local function PlayClickSound(pitch)
+	if not ClickSoundEnabled or not ClickSound or not ClickSound.Parent then
+		return
+	end
+	pcall(function()
+		ClickSound.PlaybackSpeed = pitch or 1
+		ClickSound:Play()
+	end)
+end
 
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
@@ -117,7 +86,6 @@ local MainStroke = Instance.new("UIStroke", MainFrame)
 MainStroke.Color = Theme.Border
 MainStroke.Thickness = 1
 
--- UIScale applied cleanly to MainFrame so Scale slider resizes the UI accurately
 local MainScale = Instance.new("UIScale")
 MainScale.Name = "MainUIScale"
 MainScale.Scale = 1
@@ -138,19 +106,33 @@ local OpenStroke = Instance.new("UIStroke", OpenBtn)
 OpenStroke.Color = Theme.Accent
 OpenStroke.Thickness = 2
 
-OpenBtn.MouseButton1Click:Connect(function()
-	MainFrame.Visible = not MainFrame.Visible
-end)
+local scriptUnloaded = false
+local trackedConnections = {}
 
-UserInputService.InputBegan:Connect(function(input, gpe)
-	if not gpe and input.KeyCode == Enum.KeyCode.RightShift then
+local function trackConn(conn)
+	if conn then
+		table.insert(trackedConnections, conn)
+	end
+	return conn
+end
+
+local toggleKeyCode = Enum.KeyCode.RightShift
+
+trackConn(OpenBtn.MouseButton1Click:Connect(function()
+	PlayClickSound(1.04)
+	MainFrame.Visible = not MainFrame.Visible
+end))
+
+trackConn(UserInputService.InputBegan:Connect(function(input, gpe)
+	if not gpe and input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == toggleKeyCode then
+		PlayClickSound(1.04)
 		MainFrame.Visible = not MainFrame.Visible
 	end
-end)
+end))
 
 local function MakeDraggable(dragHandle, targetFrame)
 	local dragging, dragInput, dragStart, startPos
-	dragHandle.InputBegan:Connect(function(input)
+	trackConn(dragHandle.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = true
 			dragStart = input.Position
@@ -161,13 +143,13 @@ local function MakeDraggable(dragHandle, targetFrame)
 				end
 			end)
 		end
-	end)
-	dragHandle.InputChanged:Connect(function(input)
+	end))
+	trackConn(dragHandle.InputChanged:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 			dragInput = input
 		end
-	end)
-	UserInputService.InputChanged:Connect(function(input)
+	end))
+	trackConn(UserInputService.InputChanged:Connect(function(input)
 		if input == dragInput and dragging then
 			local delta = input.Position - dragStart
 			targetFrame.Position = UDim2.new(
@@ -177,7 +159,7 @@ local function MakeDraggable(dragHandle, targetFrame)
 				startPos.Y.Offset + delta.Y
 			)
 		end
-	end)
+	end))
 end
 
 MakeDraggable(MainFrame, MainFrame)
@@ -263,6 +245,7 @@ RightContainer.BackgroundTransparency = 1
 RightContainer.Parent = MainFrame
 
 local TopBar = Instance.new("Frame")
+TopBar.Name = "TopBar"
 TopBar.Size = UDim2.new(1, 0, 0, 42)
 TopBar.BackgroundTransparency = 1
 TopBar.Parent = RightContainer
@@ -271,12 +254,141 @@ local SubTabLabel = Instance.new("TextLabel")
 SubTabLabel.Size = UDim2.new(0, 140, 1, 0)
 SubTabLabel.Position = UDim2.new(0, 18, 0, 0)
 SubTabLabel.BackgroundTransparency = 1
-SubTabLabel.Text = "Setting"
+SubTabLabel.Text = "Combat"
 SubTabLabel.Font = Enum.Font.GothamMedium
 SubTabLabel.TextSize = 12
 SubTabLabel.TextColor3 = Theme.TextSecondary
 SubTabLabel.TextXAlignment = Enum.TextXAlignment.Left
 SubTabLabel.Parent = TopBar
+
+-- Renders the bi-discord emblem in the top-right Discord copy button
+local function BuildDiscordIcon(parent, color)
+	local holder = Instance.new("Frame")
+	holder.Name = "DiscordIcon"
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	holder.Size = UDim2.fromOffset(16, 16)
+	holder.Position = UDim2.fromScale(0.5, 0.5)
+	holder.BackgroundTransparency = 1
+	holder.Parent = parent
+
+	local iconColor = color or Theme.Accent
+
+	local headShell = Instance.new("Frame")
+	headShell.AnchorPoint = Vector2.new(0.5, 0.5)
+	headShell.Size = UDim2.fromOffset(13.6, 9.6)
+	headShell.Position = UDim2.fromOffset(8, 8.2)
+	headShell.BackgroundColor3 = iconColor
+	headShell.BorderSizePixel = 0
+	headShell.Parent = holder
+	Instance.new("UICorner", headShell).CornerRadius = UDim.new(0.45, 0)
+
+	local leftEar = Instance.new("Frame")
+	leftEar.AnchorPoint = Vector2.new(0.5, 0.5)
+	leftEar.Size = UDim2.fromOffset(4.2, 4.2)
+	leftEar.Position = UDim2.fromOffset(3.6, 3.8)
+	leftEar.BackgroundColor3 = iconColor
+	leftEar.BorderSizePixel = 0
+	leftEar.Parent = holder
+	Instance.new("UICorner", leftEar).CornerRadius = UDim.new(1, 0)
+
+	local rightEar = Instance.new("Frame")
+	rightEar.AnchorPoint = Vector2.new(0.5, 0.5)
+	rightEar.Size = UDim2.fromOffset(4.2, 4.2)
+	rightEar.Position = UDim2.fromOffset(12.4, 3.8)
+	rightEar.BackgroundColor3 = iconColor
+	rightEar.BorderSizePixel = 0
+	rightEar.Parent = holder
+	Instance.new("UICorner", rightEar).CornerRadius = UDim.new(1, 0)
+
+	local visor = Instance.new("Frame")
+	visor.AnchorPoint = Vector2.new(0.5, 0.5)
+	visor.Size = UDim2.fromOffset(9.8, 4.4)
+	visor.Position = UDim2.fromOffset(8, 8.4)
+	visor.BackgroundColor3 = Theme.ElementBg
+	visor.BorderSizePixel = 0
+	visor.ZIndex = 2
+	visor.Parent = holder
+	Instance.new("UICorner", visor).CornerRadius = UDim.new(1, 0)
+
+	local leftEye = Instance.new("Frame")
+	leftEye.AnchorPoint = Vector2.new(0.5, 0.5)
+	leftEye.Size = UDim2.fromOffset(2.6, 2.8)
+	leftEye.Position = UDim2.fromOffset(5.5, 8.4)
+	leftEye.BackgroundColor3 = iconColor
+	leftEye.BorderSizePixel = 0
+	leftEye.ZIndex = 3
+	leftEye.Parent = holder
+	Instance.new("UICorner", leftEye).CornerRadius = UDim.new(1, 0)
+
+	local rightEye = Instance.new("Frame")
+	rightEye.AnchorPoint = Vector2.new(0.5, 0.5)
+	rightEye.Size = UDim2.fromOffset(2.6, 2.8)
+	rightEye.Position = UDim2.fromOffset(10.5, 8.4)
+	rightEye.BackgroundColor3 = iconColor
+	rightEye.BorderSizePixel = 0
+	rightEye.ZIndex = 3
+	rightEye.Parent = holder
+	Instance.new("UICorner", rightEye).CornerRadius = UDim.new(1, 0)
+
+	return holder
+end
+
+local DiscordBtn = Instance.new("TextButton")
+DiscordBtn.Name = "DiscordCopyBtn"
+DiscordBtn.AnchorPoint = Vector2.new(1, 0.5)
+DiscordBtn.Size = UDim2.fromOffset(92, 26)
+DiscordBtn.Position = UDim2.new(1, -14, 0.5, 0)
+DiscordBtn.BackgroundColor3 = Theme.ElementBg
+DiscordBtn.Text = ""
+DiscordBtn.AutoButtonColor = false
+DiscordBtn.Parent = TopBar
+
+Instance.new("UICorner", DiscordBtn).CornerRadius = UDim.new(0, 6)
+local DiscordStroke = Instance.new("UIStroke", DiscordBtn)
+DiscordStroke.Color = Theme.Border
+DiscordStroke.Thickness = 1
+
+BuildDiscordIcon(DiscordBtn, Theme.Accent).Position = UDim2.fromOffset(17, 13)
+
+local DiscordLabel = Instance.new("TextLabel")
+DiscordLabel.Name = "DiscordLabel"
+DiscordLabel.Size = UDim2.new(1, -28, 1, 0)
+DiscordLabel.Position = UDim2.new(0, 26, 0, 0)
+DiscordLabel.BackgroundTransparency = 1
+DiscordLabel.Text = "Discord"
+DiscordLabel.Font = Enum.Font.GothamMedium
+DiscordLabel.TextSize = 11
+DiscordLabel.TextColor3 = Theme.TextPrimary
+DiscordLabel.TextXAlignment = Enum.TextXAlignment.Left
+DiscordLabel.Parent = DiscordBtn
+
+local discordFeedbackToken = 0
+trackConn(DiscordBtn.MouseButton1Click:Connect(function()
+	PlayClickSound(1.06)
+	discordFeedbackToken += 1
+	local currentToken = discordFeedbackToken
+
+	local copied = false
+	if typeof(setclipboard) == "function" then
+		copied = pcall(setclipboard, DISCORD_INVITE)
+	elseif typeof(toclipboard) == "function" then
+		copied = pcall(toclipboard, DISCORD_INVITE)
+	end
+
+	DiscordLabel.Text = copied and "Copied!" or "No Clip"
+	TweenService:Create(DiscordStroke, TweenInfo.new(0.15), {
+		Color = copied and Theme.Accent or Theme.TextSecondary
+	}):Play()
+
+	task.delay(1.4, function()
+		if discordFeedbackToken == currentToken and DiscordLabel and DiscordLabel.Parent then
+			DiscordLabel.Text = "Discord"
+			TweenService:Create(DiscordStroke, TweenInfo.new(0.15), {
+				Color = Theme.Border
+			}):Play()
+		end
+	end)
+end))
 
 local TopDivider = Instance.new("Frame")
 TopDivider.Size = UDim2.new(1, 0, 0, 1)
@@ -341,7 +453,211 @@ local function CreatePageColumns(page)
 	return LeftCol, RightCol
 end
 
-local function AddTab(name, iconText, subHeaderText, iconContent)
+-- Renders the bi-crosshair reticle icon in Theme.Accent
+local function BuildCrosshairIcon(parent)
+	local holder = Instance.new("Frame")
+	holder.Name = "CrosshairIcon"
+	holder.Size = UDim2.new(0, 16, 0, 16)
+	holder.Position = UDim2.new(0.5, -8, 0.5, -8)
+	holder.BackgroundTransparency = 1
+	holder.Parent = parent
+
+	local outerRing = Instance.new("Frame")
+	outerRing.AnchorPoint = Vector2.new(0.5, 0.5)
+	outerRing.Size = UDim2.fromOffset(12.4, 12.4)
+	outerRing.Position = UDim2.fromOffset(8, 8)
+	outerRing.BackgroundTransparency = 1
+	outerRing.BorderSizePixel = 0
+	outerRing.Parent = holder
+	Instance.new("UICorner", outerRing).CornerRadius = UDim.new(1, 0)
+	local ringStroke = Instance.new("UIStroke", outerRing)
+	ringStroke.Color = Theme.Accent
+	ringStroke.Thickness = 1.4
+
+	local ticks = {
+		{ w = 1.4, h = 3.2, x = 8, y = 2.1 },
+		{ w = 1.4, h = 3.2, x = 8, y = 13.9 },
+		{ w = 3.2, h = 1.4, x = 2.1, y = 8 },
+		{ w = 3.2, h = 1.4, x = 13.9, y = 8 },
+	}
+	for _, t in ipairs(ticks) do
+		local bar = Instance.new("Frame")
+		bar.AnchorPoint = Vector2.new(0.5, 0.5)
+		bar.Size = UDim2.fromOffset(t.w, t.h)
+		bar.Position = UDim2.fromOffset(t.x, t.y)
+		bar.BackgroundColor3 = Theme.Accent
+		bar.BorderSizePixel = 0
+		bar.Parent = holder
+		Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+	end
+
+	local centerDot = Instance.new("Frame")
+	centerDot.AnchorPoint = Vector2.new(0.5, 0.5)
+	centerDot.Size = UDim2.fromOffset(4, 4)
+	centerDot.Position = UDim2.fromOffset(8, 8)
+	centerDot.BackgroundColor3 = Theme.Accent
+	centerDot.BorderSizePixel = 0
+	centerDot.Parent = holder
+	Instance.new("UICorner", centerDot).CornerRadius = UDim.new(1, 0)
+
+	return holder
+end
+
+-- Renders the bi-activity pulse icon using crisp vector segments
+local function BuildActivityIcon(parent)
+	local holder = Instance.new("Frame")
+	holder.Name = "ActivityIcon"
+	holder.Size = UDim2.new(0, 16, 0, 16)
+	holder.Position = UDim2.new(0.5, -8, 0.5, -8)
+	holder.BackgroundTransparency = 1
+	holder.Parent = parent
+
+	local segments = {
+		{ x1 = 0.03, y1 = 0.47, x2 = 0.22, y2 = 0.47 },
+		{ x1 = 0.22, y1 = 0.47, x2 = 0.38, y2 = 0.14 },
+		{ x1 = 0.38, y1 = 0.14, x2 = 0.62, y2 = 0.86 },
+		{ x1 = 0.62, y1 = 0.86, x2 = 0.75, y2 = 0.47 },
+		{ x1 = 0.75, y1 = 0.47, x2 = 0.97, y2 = 0.47 },
+	}
+
+	for _, seg in ipairs(segments) do
+		local dx = (seg.x2 - seg.x1) * 16
+		local dy = (seg.y2 - seg.y1) * 16
+		local len = math.sqrt(dx * dx + dy * dy)
+		local cx = ((seg.x1 + seg.x2) * 0.5) * 16
+		local cy = ((seg.y1 + seg.y2) * 0.5) * 16
+		local angle = math.deg(math.atan2(dy, dx))
+
+		local line = Instance.new("Frame")
+		line.AnchorPoint = Vector2.new(0.5, 0.5)
+		line.Size = UDim2.fromOffset(len, 1.6)
+		line.Position = UDim2.fromOffset(cx, cy)
+		line.Rotation = angle
+		line.BackgroundColor3 = Theme.Accent
+		line.BorderSizePixel = 0
+		line.Parent = holder
+	end
+
+	return holder
+end
+
+-- Renders the bi-incognito spy hat + glasses icon using UI elements in Theme.Accent
+local function BuildIncognitoIcon(parent)
+	local holder = Instance.new("Frame")
+	holder.Name = "IncognitoIcon"
+	holder.Size = UDim2.new(0, 16, 0, 16)
+	holder.Position = UDim2.new(0.5, -8, 0.5, -8)
+	holder.BackgroundTransparency = 1
+	holder.Parent = parent
+
+	local crown = Instance.new("Frame")
+	crown.AnchorPoint = Vector2.new(0.5, 0.5)
+	crown.Size = UDim2.fromOffset(7.5, 4.2)
+	crown.Position = UDim2.fromOffset(8, 3.8)
+	crown.BackgroundColor3 = Theme.Accent
+	crown.BorderSizePixel = 0
+	crown.Parent = holder
+	Instance.new("UICorner", crown).CornerRadius = UDim.new(0, 1.5)
+
+	local brim = Instance.new("Frame")
+	brim.AnchorPoint = Vector2.new(0.5, 0.5)
+	brim.Size = UDim2.fromOffset(14, 1.8)
+	brim.Position = UDim2.fromOffset(8, 6.5)
+	brim.BackgroundColor3 = Theme.Accent
+	brim.BorderSizePixel = 0
+	brim.Parent = holder
+	Instance.new("UICorner", brim).CornerRadius = UDim.new(1, 0)
+
+	local leftLens = Instance.new("Frame")
+	leftLens.AnchorPoint = Vector2.new(0.5, 0.5)
+	leftLens.Size = UDim2.fromOffset(4.2, 4.2)
+	leftLens.Position = UDim2.fromOffset(4.8, 11.2)
+	leftLens.BackgroundColor3 = Theme.Accent
+	leftLens.BorderSizePixel = 0
+	leftLens.Parent = holder
+	Instance.new("UICorner", leftLens).CornerRadius = UDim.new(1, 0)
+
+	local rightLens = Instance.new("Frame")
+	rightLens.AnchorPoint = Vector2.new(0.5, 0.5)
+	rightLens.Size = UDim2.fromOffset(4.2, 4.2)
+	rightLens.Position = UDim2.fromOffset(11.2, 11.2)
+	rightLens.BackgroundColor3 = Theme.Accent
+	rightLens.BorderSizePixel = 0
+	rightLens.Parent = holder
+	Instance.new("UICorner", rightLens).CornerRadius = UDim.new(1, 0)
+
+	local bridge = Instance.new("Frame")
+	bridge.AnchorPoint = Vector2.new(0.5, 0.5)
+	bridge.Size = UDim2.fromOffset(3.2, 1.4)
+	bridge.Position = UDim2.fromOffset(8, 11.2)
+	bridge.BackgroundColor3 = Theme.Accent
+	bridge.BorderSizePixel = 0
+	bridge.Parent = holder
+
+	local leftArm = Instance.new("Frame")
+	leftArm.AnchorPoint = Vector2.new(0.5, 0.5)
+	leftArm.Size = UDim2.fromOffset(2, 1.4)
+	leftArm.Position = UDim2.fromOffset(1.8, 10.6)
+	leftArm.BackgroundColor3 = Theme.Accent
+	leftArm.BorderSizePixel = 0
+	leftArm.Parent = holder
+
+	local rightArm = Instance.new("Frame")
+	rightArm.AnchorPoint = Vector2.new(0.5, 0.5)
+	rightArm.Size = UDim2.fromOffset(2, 1.4)
+	rightArm.Position = UDim2.fromOffset(14.2, 10.6)
+	rightArm.BackgroundColor3 = Theme.Accent
+	rightArm.BorderSizePixel = 0
+	rightArm.Parent = holder
+
+	return holder
+end
+
+-- Renders the bi-gear-fill cogwheel icon in Theme.Accent
+local function BuildGearFillIcon(parent)
+	local holder = Instance.new("Frame")
+	holder.Name = "GearFillIcon"
+	holder.Size = UDim2.new(0, 16, 0, 16)
+	holder.Position = UDim2.new(0.5, -8, 0.5, -8)
+	holder.BackgroundTransparency = 1
+	holder.Parent = parent
+
+	for i = 0, 5 do
+		local angle = i * 60
+		local tooth = Instance.new("Frame")
+		tooth.AnchorPoint = Vector2.new(0.5, 0.5)
+		tooth.Size = UDim2.fromOffset(3.2, 14.4)
+		tooth.Position = UDim2.fromOffset(8, 8)
+		tooth.Rotation = angle
+		tooth.BackgroundColor3 = Theme.Accent
+		tooth.BorderSizePixel = 0
+		tooth.Parent = holder
+		Instance.new("UICorner", tooth).CornerRadius = UDim.new(0, 1)
+	end
+
+	local outerDisc = Instance.new("Frame")
+	outerDisc.AnchorPoint = Vector2.new(0.5, 0.5)
+	outerDisc.Size = UDim2.fromOffset(10.4, 10.4)
+	outerDisc.Position = UDim2.fromOffset(8, 8)
+	outerDisc.BackgroundColor3 = Theme.Accent
+	outerDisc.BorderSizePixel = 0
+	outerDisc.Parent = holder
+	Instance.new("UICorner", outerDisc).CornerRadius = UDim.new(1, 0)
+
+	local centerHole = Instance.new("Frame")
+	centerHole.AnchorPoint = Vector2.new(0.5, 0.5)
+	centerHole.Size = UDim2.fromOffset(4.4, 4.4)
+	centerHole.Position = UDim2.fromOffset(8, 8)
+	centerHole.BackgroundColor3 = Theme.SidebarBg
+	centerHole.BorderSizePixel = 0
+	centerHole.ZIndex = 2
+	centerHole.Parent = holder
+	Instance.new("UICorner", centerHole).CornerRadius = UDim.new(1, 0)
+
+	return holder
+end
+
+local function AddTab(name, iconSpec, subHeaderText)
 	local Btn = Instance.new("TextButton")
 	Btn.Size = UDim2.new(1, 0, 0, 30)
 	Btn.BackgroundTransparency = 1
@@ -349,32 +665,31 @@ local function AddTab(name, iconText, subHeaderText, iconContent)
 	Btn.AutoButtonColor = false
 	Btn.Parent = TabList
 
-	local Icon = Instance.new("TextLabel")
-	Icon.Size = UDim2.new(0, 20, 1, 0)
-	Icon.Position = UDim2.new(0, 0, 0, 0)
-	Icon.BackgroundTransparency = 1
-	Icon.Text = iconText
-	Icon.Font = Enum.Font.GothamBold
-	Icon.TextSize = 13
-	Icon.TextColor3 = Theme.Accent
-	Icon.TextXAlignment = Enum.TextXAlignment.Center
-	Icon.Parent = Btn
+	local IconHolder = Instance.new("Frame")
+	IconHolder.Size = UDim2.new(0, 20, 1, 0)
+	IconHolder.Position = UDim2.new(0, 0, 0, 0)
+	IconHolder.BackgroundTransparency = 1
+	IconHolder.Parent = Btn
 
-	local IconImg
-	if iconContent then
-		Icon.Visible = false
-		IconImg = Instance.new("ImageLabel")
-		IconImg.Size = UDim2.new(0, 15, 0, 15)
-		IconImg.Position = UDim2.new(0, 2, 0.5, -7.5)
-		IconImg.BackgroundTransparency = 1
-		IconImg.ImageColor3 = Theme.Accent
-		IconImg.ScaleType = Enum.ScaleType.Fit
-		IconImg.Parent = Btn
-		if typeof(iconContent) == "EditableImage" then
-			IconImg.ImageContent = Content.fromObject(iconContent)
-		else
-			IconImg.Image = tostring(iconContent)
-		end
+	local Icon = nil
+	if iconSpec == "crosshair" then
+		BuildCrosshairIcon(IconHolder)
+	elseif iconSpec == "activity" then
+		BuildActivityIcon(IconHolder)
+	elseif iconSpec == "incognito" then
+		BuildIncognitoIcon(IconHolder)
+	elseif iconSpec == "gear-fill" then
+		BuildGearFillIcon(IconHolder)
+	else
+		Icon = Instance.new("TextLabel")
+		Icon.Size = UDim2.new(1, 0, 1, 0)
+		Icon.BackgroundTransparency = 1
+		Icon.Text = tostring(iconSpec or "")
+		Icon.Font = Enum.Font.GothamBold
+		Icon.TextSize = 13
+		Icon.TextColor3 = Theme.Accent
+		Icon.TextXAlignment = Enum.TextXAlignment.Center
+		Icon.Parent = IconHolder
 	end
 
 	local Label = Instance.new("TextLabel")
@@ -399,12 +714,12 @@ local function AddTab(name, iconText, subHeaderText, iconContent)
 		Button = Btn,
 		Label = Label,
 		Icon = Icon,
-		IconImg = IconImg,
 		Page = Page,
 		SubHeader = subHeaderText or name,
 	}
 
-	Btn.MouseButton1Click:Connect(function()
+	trackConn(Btn.MouseButton1Click:Connect(function()
+		PlayClickSound(0.98)
 		for _, t in ipairs(Tabs) do
 			t.Page.Visible = false
 			TweenService:Create(t.Label, TweenInfo.new(0.15), { TextColor3 = Theme.TextSecondary }):Play()
@@ -412,7 +727,7 @@ local function AddTab(name, iconText, subHeaderText, iconContent)
 		Page.Visible = true
 		SubTabLabel.Text = TabData.SubHeader
 		TweenService:Create(Label, TweenInfo.new(0.15), { TextColor3 = Theme.TextPrimary }):Play()
-	end)
+	end))
 
 	table.insert(Tabs, TabData)
 	return Page
@@ -428,6 +743,80 @@ local function AddSectionHeader(parent, text)
 	Header.TextColor3 = Theme.TextPrimary
 	Header.TextXAlignment = Enum.TextXAlignment.Left
 	Header.Parent = parent
+end
+
+local function AddToggle(parent, text, default, callback)
+	local State = default or false
+
+	local Row = Instance.new("TextButton")
+	Row.Size = UDim2.new(1, -6, 0, 28)
+	Row.BackgroundTransparency = 1
+	Row.Text = ""
+	Row.AutoButtonColor = false
+	Row.Parent = parent
+
+	local Title = Instance.new("TextLabel")
+	Title.Size = UDim2.new(1, -46, 1, 0)
+	Title.Position = UDim2.new(0, 10, 0, 0)
+	Title.BackgroundTransparency = 1
+	Title.Text = text
+	Title.Font = Enum.Font.GothamMedium
+	Title.TextSize = 12
+	Title.TextColor3 = State and Theme.TextPrimary or Theme.TextSecondary
+	Title.TextXAlignment = Enum.TextXAlignment.Left
+	Title.Parent = Row
+
+	local SwitchBg = Instance.new("Frame")
+	SwitchBg.Size = UDim2.new(0, 32, 0, 16)
+	SwitchBg.Position = UDim2.new(1, -36, 0.5, -8)
+	SwitchBg.BackgroundColor3 = State and Theme.Accent or Theme.ElementBg
+	SwitchBg.BorderSizePixel = 0
+	SwitchBg.Parent = Row
+
+	Instance.new("UICorner", SwitchBg).CornerRadius = UDim.new(1, 0)
+	local SwitchStroke = Instance.new("UIStroke", SwitchBg)
+	SwitchStroke.Color = State and Theme.Accent or Theme.Border
+	SwitchStroke.Thickness = 1
+
+	local Knob = Instance.new("Frame")
+	Knob.Size = UDim2.new(0, 12, 0, 12)
+	Knob.Position = State and UDim2.new(1, -14, 0.5, -6) or UDim2.new(0, 2, 0.5, -6)
+	Knob.BackgroundColor3 = Theme.TextPrimary
+	Knob.BorderSizePixel = 0
+	Knob.Parent = SwitchBg
+
+	Instance.new("UICorner", Knob).CornerRadius = UDim.new(1, 0)
+
+	local function SetState(val, playSound)
+		State = val
+		if playSound then
+			PlayClickSound(State and 1.08 or 0.92)
+		end
+		TweenService:Create(SwitchBg, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {
+			BackgroundColor3 = State and Theme.Accent or Theme.ElementBg
+		}):Play()
+		TweenService:Create(SwitchStroke, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {
+			Color = State and Theme.Accent or Theme.Border
+		}):Play()
+		TweenService:Create(Knob, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {
+			Position = State and UDim2.new(1, -14, 0.5, -6) or UDim2.new(0, 2, 0.5, -6)
+		}):Play()
+		TweenService:Create(Title, TweenInfo.new(0.15), {
+			TextColor3 = State and Theme.TextPrimary or Theme.TextSecondary
+		}):Play()
+		if callback then
+			callback(State)
+		end
+	end
+
+	trackConn(Row.MouseButton1Click:Connect(function()
+		SetState(not State, true)
+	end))
+
+	return {
+		Set = function(val) SetState(val, false) end,
+		Get = function() return State end,
+	}
 end
 
 local function AddKeybind(parent, labelText, defaultKeyName, callback)
@@ -463,35 +852,38 @@ local function AddKeybind(parent, labelText, defaultKeyName, callback)
 	Stroke.Thickness = 1
 
 	local Listening = false
-	BindBtn.MouseButton1Click:Connect(function()
+	trackConn(BindBtn.MouseButton1Click:Connect(function()
+		PlayClickSound(1.0)
 		Listening = true
 		BindBtn.Text = "..."
-	end)
+	end))
 
-	UserInputService.InputBegan:Connect(function(input)
+	trackConn(UserInputService.InputBegan:Connect(function(input)
 		if not Listening then return end
 		if input.UserInputType == Enum.UserInputType.Keyboard then
 			Listening = false
 			BindBtn.Text = input.KeyCode.Name
+			PlayClickSound(1.1)
 			if callback then callback(input.KeyCode) end
 		elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
 			Listening = false
 			BindBtn.Text = "Right Mouse"
+			PlayClickSound(1.1)
 			if callback then callback(input.UserInputType) end
 		elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
 			Listening = false
 			BindBtn.Text = "Left Mouse"
+			PlayClickSound(1.1)
 			if callback then callback(input.UserInputType) end
 		end
-	end)
+	end))
 end
 
--- Account for active UIScale when reading screen input positions
 local function GetEffectiveScale()
 	return MainScale and MainScale.Scale or 1
 end
 
-local function AddSlider(parent, labelText, minVal, maxVal, defaultVal, decimals, callback)
+local function AddSlider(parent, labelText, minVal, maxVal, defaultVal, decimals, suffix, callback)
 	local Value = math.clamp(defaultVal, minVal, maxVal)
 
 	local Row = Instance.new("Frame")
@@ -547,11 +939,13 @@ local function AddSlider(parent, labelText, minVal, maxVal, defaultVal, decimals
 		local alpha = (Value - minVal) / (maxVal - minVal)
 		local maxOffset = 148 - 11
 		Thumb.Position = UDim2.new(0, 2 + (alpha * maxOffset), 0.5, -8)
+		local formatted
 		if decimals and decimals > 0 then
-			ValueLabel.Text = string.format("%." .. decimals .. "f", Value)
+			formatted = string.format("%." .. decimals .. "f", Value)
 		else
-			ValueLabel.Text = tostring(math.floor(Value + 0.5))
+			formatted = tostring(math.floor(Value + 0.5))
 		end
+		ValueLabel.Text = suffix and (formatted .. suffix) or formatted
 		if callback then
 			callback(Value)
 		end
@@ -576,24 +970,25 @@ local function AddSlider(parent, labelText, minVal, maxVal, defaultVal, decimals
 		UpdateVisual(raw)
 	end
 
-	Track.InputBegan:Connect(function(input)
+	trackConn(Track.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			PlayClickSound(0.96)
 			Sliding = true
 			UpdateFromInput(input)
 		end
-	end)
+	end))
 
-	UserInputService.InputChanged:Connect(function(input)
+	trackConn(UserInputService.InputChanged:Connect(function(input)
 		if Sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 			UpdateFromInput(input)
 		end
-	end)
+	end))
 
-	UserInputService.InputEnded:Connect(function(input)
+	trackConn(UserInputService.InputEnded:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			Sliding = false
 		end
-	end)
+	end))
 
 	return { Set = UpdateVisual, Get = function() return Value end }
 end
@@ -675,351 +1070,83 @@ local function AddDropdown(parent, labelText, options, defaultOption, callback)
 		OptBtn.TextXAlignment = Enum.TextXAlignment.Left
 		OptBtn.Parent = ListFrame
 
-		OptBtn.MouseButton1Click:Connect(function()
+		trackConn(OptBtn.MouseButton1Click:Connect(function()
+			PlayClickSound(1.05)
 			Selected = opt
 			SelectedText.Text = opt
 			Open = false
 			TweenService:Create(Wrapper, TweenInfo.new(0.16), { Size = UDim2.new(1, -6, 0, 28) }):Play()
 			if callback then callback(opt) end
-		end)
+		end))
 	end
 
-	Box.MouseButton1Click:Connect(function()
+	trackConn(Box.MouseButton1Click:Connect(function()
+		PlayClickSound(0.98)
 		Open = not Open
 		local targetH = Open and (30 + (#options * 24)) or 28
 		TweenService:Create(Wrapper, TweenInfo.new(0.16), { Size = UDim2.new(1, -6, 0, targetH) }):Play()
-	end)
-end
-
-local function AddInput(parent, config)
-	config = config or {}
-	local titleText = config.Title or ""
-	local currentVal = tostring(config.Value or "")
-	local placeholderText = tostring(config.Placeholder or "")
-	local callback = config.Callback
-
-	local Wrapper = Instance.new("Frame")
-	Wrapper.Size = UDim2.new(1, -6, 0, titleText ~= "" and 46 or 28)
-	Wrapper.BackgroundTransparency = 1
-	Wrapper.Parent = parent
-
-	local boxY = 0
-	if titleText ~= "" then
-		local TitleLbl = Instance.new("TextLabel")
-		TitleLbl.Size = UDim2.new(1, 0, 0, 16)
-		TitleLbl.Position = UDim2.new(0, 0, 0, 0)
-		TitleLbl.BackgroundTransparency = 1
-		TitleLbl.Text = titleText
-		TitleLbl.Font = Enum.Font.GothamMedium
-		TitleLbl.TextSize = 11
-		TitleLbl.TextColor3 = Theme.TextSecondary
-		TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
-		TitleLbl.Parent = Wrapper
-		boxY = 18
-	end
-
-	local BoxFrame = Instance.new("Frame")
-	BoxFrame.Size = UDim2.new(1, 0, 0, 26)
-	BoxFrame.Position = UDim2.new(0, 0, 0, boxY)
-	BoxFrame.BackgroundColor3 = Theme.ElementBg
-	BoxFrame.BorderSizePixel = 0
-	BoxFrame.Parent = Wrapper
-
-	Instance.new("UICorner", BoxFrame).CornerRadius = UDim.new(0, 5)
-	local BoxStroke = Instance.new("UIStroke", BoxFrame)
-	BoxStroke.Color = Theme.Border
-	BoxStroke.Thickness = 1
-
-	local TextBox = Instance.new("TextBox")
-	TextBox.Size = UDim2.new(1, -16, 1, 0)
-	TextBox.Position = UDim2.new(0, 8, 0, 0)
-	TextBox.BackgroundTransparency = 1
-	TextBox.Text = currentVal
-	TextBox.PlaceholderText = placeholderText
-	TextBox.PlaceholderColor3 = Theme.TextMuted
-	TextBox.TextColor3 = Theme.TextPrimary
-	TextBox.Font = Enum.Font.GothamMedium
-	TextBox.TextSize = 11
-	TextBox.TextXAlignment = Enum.TextXAlignment.Left
-	TextBox.ClearTextOnFocus = false
-	TextBox.TextTruncate = Enum.TextTruncate.AtEnd
-	TextBox.Parent = BoxFrame
-
-	TextBox:GetPropertyChangedSignal("Text"):Connect(function()
-		currentVal = TextBox.Text
-		if callback then
-			callback(currentVal)
-		end
-	end)
-
-	TextBox.FocusLost:Connect(function()
-		currentVal = TextBox.Text
-		if callback then
-			callback(currentVal)
-		end
-	end)
-
-	return {
-		Set = function(newText)
-			currentVal = tostring(newText or "")
-			TextBox.Text = currentVal
-		end,
-		Get = function()
-			return currentVal
-		end,
-	}
-end
-
-local function AddButton(parent, config)
-	config = config or {}
-	local titleText = tostring(config.Title or "Button")
-	local callback = config.Callback
-
-	local Btn = Instance.new("TextButton")
-	Btn.Size = UDim2.new(1, -6, 0, 28)
-	Btn.BackgroundColor3 = Theme.ElementBg
-	Btn.Text = titleText
-	Btn.Font = Enum.Font.GothamSemibold
-	Btn.TextSize = 12
-	Btn.TextColor3 = Theme.TextPrimary
-	Btn.AutoButtonColor = false
-	Btn.Parent = parent
-
-	Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 5)
-	local Stroke = Instance.new("UIStroke", Btn)
-	Stroke.Color = Theme.Border
-	Stroke.Thickness = 1
-
-	Btn.MouseEnter:Connect(function()
-		TweenService:Create(Stroke, TweenInfo.new(0.12), { Color = Theme.Accent }):Play()
-	end)
-
-	Btn.MouseLeave:Connect(function()
-		TweenService:Create(Stroke, TweenInfo.new(0.12), { Color = Theme.Border }):Play()
-	end)
-
-	Btn.MouseButton1Click:Connect(function()
-		if callback then
-			callback()
-		end
-	end)
-
-	return Btn
-end
-
-local function ResolvePresetColor(colorName)
-	if typeof(colorName) == "Color3" then
-		return colorName
-	end
-	local lower = string.lower(tostring(colorName or ""))
-	if lower == "green" then
-		return Color3.fromRGB(46, 204, 113)
-	elseif lower == "red" then
-		return Color3.fromRGB(235, 77, 75)
-	elseif lower == "blue" then
-		return Theme.Accent
-	elseif lower == "yellow" or lower == "amber" then
-		return Color3.fromRGB(241, 196, 15)
-	end
-	return Theme.TextPrimary
-end
-
-local function ResolveIconSymbol(iconName)
-	local lower = string.lower(tostring(iconName or ""))
-	if lower == "message-square-quote" or string.find(lower, "image", 1, true) then
-		return "🖼"
-	elseif lower == "triangle-alert" or string.find(lower, "warn", 1, true) or string.find(lower, "alert", 1, true) then
-		return "⚠"
-	end
-	return "ℹ"
-end
-
-local function AddParagraph(parent, config)
-	config = config or {}
-	local titleText = tostring(config.Title or "")
-	local descText = tostring(config.Desc or "")
-	local accentCol = ResolvePresetColor(config.Color)
-	local iconSize = tonumber(config.ImageSize) or 28
-	local thumbSize = tonumber(config.ThumbnailSize) or 64
-
-	local Card = Instance.new("Frame")
-	Card.Size = UDim2.new(1, -6, 0, math.max(58, thumbSize + 14))
-	Card.BackgroundColor3 = Theme.ElementBg
-	Card.BorderSizePixel = 0
-	Card.Parent = parent
-
-	Instance.new("UICorner", Card).CornerRadius = UDim.new(0, 6)
-	local CardStroke = Instance.new("UIStroke", Card)
-	CardStroke.Color = Theme.Border
-	CardStroke.Thickness = 1
-
-	local LeftAccent = Instance.new("Frame")
-	LeftAccent.Size = UDim2.new(0, 3, 1, -10)
-	LeftAccent.Position = UDim2.new(0, 4, 0, 5)
-	LeftAccent.BackgroundColor3 = accentCol
-	LeftAccent.BorderSizePixel = 0
-	LeftAccent.Parent = Card
-	Instance.new("UICorner", LeftAccent).CornerRadius = UDim.new(1, 0)
-
-	local IconBox = Instance.new("TextLabel")
-	IconBox.Size = UDim2.new(0, math.clamp(iconSize, 18, 36), 0, math.clamp(iconSize, 18, 36))
-	IconBox.Position = UDim2.new(0, 12, 0, 8)
-	IconBox.BackgroundTransparency = 1
-	IconBox.Text = ResolveIconSymbol(config.Image)
-	IconBox.Font = Enum.Font.GothamBold
-	IconBox.TextSize = math.clamp(math.floor(iconSize * 0.6), 12, 20)
-	IconBox.TextColor3 = accentCol
-	IconBox.TextXAlignment = Enum.TextXAlignment.Center
-	IconBox.TextYAlignment = Enum.TextYAlignment.Center
-	IconBox.Parent = Card
-
-	local textLeft = 14 + IconBox.Size.X.Offset + 6
-	local TitleLbl = Instance.new("TextLabel")
-	TitleLbl.Size = UDim2.new(1, -(textLeft + 8), 0, 18)
-	TitleLbl.Position = UDim2.new(0, textLeft, 0, 6)
-	TitleLbl.BackgroundTransparency = 1
-	TitleLbl.Text = titleText
-	TitleLbl.Font = Enum.Font.GothamSemibold
-	TitleLbl.TextSize = 12
-	TitleLbl.TextColor3 = accentCol
-	TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
-	TitleLbl.Parent = Card
-
-	local DescLbl = Instance.new("TextLabel")
-	DescLbl.Size = UDim2.new(1, -(textLeft + 8), 1, -28)
-	DescLbl.Position = UDim2.new(0, textLeft, 0, 24)
-	DescLbl.BackgroundTransparency = 1
-	DescLbl.Text = descText
-	DescLbl.Font = Enum.Font.GothamMedium
-	DescLbl.TextSize = 11
-	DescLbl.TextColor3 = Theme.TextSecondary
-	DescLbl.TextXAlignment = Enum.TextXAlignment.Left
-	DescLbl.TextYAlignment = Enum.TextYAlignment.Top
-	DescLbl.TextWrapped = true
-	DescLbl.Parent = Card
-
-	return Card
+	end))
 end
 
 -- ==========================================
--- DRAW TAB
+-- SIDEBAR TABS & CLEAN BASE SHELL
 -- ==========================================
-local pendingUrl = ""
-local DrawPreviewLabel
+AddCategory("Main")
+local CombatPage = AddTab("Combat", "crosshair", "Combat")
+local VisualPage = AddTab("Visual", "incognito", "Visual")
+local MomentPage = AddTab("Moment", "activity", "Moment")
 
-local function draw_from_url(url)
-	local cleaned = typeof(url) == "string" and string.match(url, "^%s*(.-)%s*$") or ""
-	if cleaned == "" then
-		if DrawPreviewLabel then
-			DrawPreviewLabel.Text = "Status: Enter a valid image URL first."
-		end
-		return
-	end
-
-	local lowerUrl = string.lower(cleaned)
-	local supported = string.find(lowerUrl, "%.jpg", 1, false)
-		or string.find(lowerUrl, "%.jpeg", 1, false)
-		or string.find(lowerUrl, "%.png", 1, false)
-		or string.find(lowerUrl, "%.webp", 1, false)
-
-	if not supported then
-		if DrawPreviewLabel then
-			DrawPreviewLabel.Text = "Status: Use .jpg, .jpeg, .png, or .webp URL."
-		end
-		return
-	end
-
-	if DrawPreviewLabel then
-		DrawPreviewLabel.Text = "Status: Queued " .. cleaned
-	end
-
-	if writefile and getcustomasset then
-		local ok, raw = pcall(function()
-			return game:HttpGet(cleaned)
-		end)
-		if ok and raw and #raw > 0 then
-			local fileName = "kerr_draw_" .. tostring(HttpService and HttpService:GenerateGUID(false) or os.clock()) .. ".img"
-			local saved = pcall(function()
-				writefile(fileName, raw)
-			end)
-			if saved then
-				local assetOk, assetId = pcall(getcustomasset, fileName)
-				if assetOk and assetId and DrawPreviewLabel then
-					DrawPreviewLabel.Text = "Status: Loaded asset (" .. tostring(assetId) .. ")"
-				end
-			end
-		end
-	end
-end
-
-local DrawPage = AddTab("Draw", "▣", "Draw", CardImageEditable)
-local DrawLeft, DrawRight = CreatePageColumns(DrawPage)
-AddSectionHeader(DrawLeft, "Canvas")
-AddInput(DrawLeft, {
-	Title = "image url",
-	Value = "",
-	Placeholder = "https://example.com/image.png",
-	Callback = function(input)
-		pendingUrl = input
-	end,
-})
-
-AddButton(DrawLeft, {
-	Title = "Upload",
-	Callback = function()
-		task.spawn(function()
-			draw_from_url(pendingUrl)
-		end)
-	end,
-})
-
-local StatusLbl = Instance.new("TextLabel")
-StatusLbl.Size = UDim2.new(1, -6, 0, 22)
-StatusLbl.BackgroundTransparency = 1
-StatusLbl.Text = "Status: Idle"
-StatusLbl.Font = Enum.Font.GothamMedium
-StatusLbl.TextSize = 11
-StatusLbl.TextColor3 = Theme.TextMuted
-StatusLbl.TextXAlignment = Enum.TextXAlignment.Left
-StatusLbl.TextTruncate = Enum.TextTruncate.AtEnd
-StatusLbl.Parent = DrawLeft
-DrawPreviewLabel = StatusLbl
-
-AddSectionHeader(DrawRight, "Tools")
-AddParagraph(DrawRight, {
-	Title = "images",
-	Desc = "Image types - .jpg, .jpeg, .png, .webp",
-	Image = "message-square-quote",
-	Color = "Green",
-	ImageSize = 36,
-	ThumbnailSize = 80,
-})
-
-AddParagraph(DrawRight, {
-	Title = "warning",
-	Desc = "Don’t upload any 18+ or NSFW images to the canvas. That includes all adult content. Doing so can get you banned.",
-	Image = "triangle-alert",
-	Color = "Red",
-	ImageSize = 40,
-	ThumbnailSize = 120,
-})
-
--- ==========================================
--- SETTING TAB (OPTIONS 1-5 REMOVED, SCALE WORKING)
--- ==========================================
 AddCategory("Other")
-local SettingPage = AddTab("Setting", "@", "Setting")
+local SettingPage = AddTab("Setting", "gear-fill", "Setting")
+
+local CombatLeft, CombatRight = CreatePageColumns(CombatPage)
+AddSectionHeader(CombatLeft, "Combat")
+AddSectionHeader(CombatRight, "Options")
+
+local VisualLeft, VisualRight = CreatePageColumns(VisualPage)
+AddSectionHeader(VisualLeft, "Visual")
+AddSectionHeader(VisualRight, "Options")
+
+local MomentLeft, MomentRight = CreatePageColumns(MomentPage)
+AddSectionHeader(MomentLeft, "Movement")
+AddSectionHeader(MomentRight, "Options")
 
 local SetLeft, SetRight = CreatePageColumns(SettingPage)
-
 AddSectionHeader(SetLeft, "Display")
-AddSlider(SetLeft, "Scale", 50, 150, 100, 0, function(val)
+AddSlider(SetLeft, "Scale", 50, 150, 100, 0, nil, function(val)
 	MainScale.Scale = val / 100
 end)
 
+AddSectionHeader(SetLeft, "Audio")
+AddToggle(SetLeft, "Click Sound", true, function(v)
+	ClickSoundEnabled = v
+end)
+
+AddSlider(SetLeft, "Click Volume", 0, 100, 55, 0, "%", function(val)
+	if ClickSound then
+		ClickSound.Volume = math.clamp(val / 100, 0, 1)
+	end
+end)
+
 AddSectionHeader(SetRight, "UI & Controls")
-AddKeybind(SetRight, "Bind:", "RightShift")
+AddKeybind(SetRight, "Bind:", "RightShift", function(bound)
+	if typeof(bound) == "EnumItem" and bound.EnumType == Enum.KeyCode then
+		toggleKeyCode = bound
+	end
+end)
 AddDropdown(SetRight, "Profile", { "Default", "Profile 1", "Profile 2" }, "Default")
+
+trackConn(ScreenGui.Destroying:Connect(function()
+	scriptUnloaded = true
+	if ClickSound then
+		pcall(function() ClickSound:Destroy() end)
+		ClickSound = nil
+	end
+	for _, conn in ipairs(trackedConnections) do
+		pcall(function() conn:Disconnect() end)
+	end
+	table.clear(trackedConnections)
+end))
 
 if Tabs[1] then
 	Tabs[1].Page.Visible = true
