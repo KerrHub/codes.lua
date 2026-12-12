@@ -1,163 +1,183 @@
--- Enhanced Presets Tab Features (drop-in replacement for your PresetsTab section)
-local PresetsTab = Window:Tab({
-    Title = "presets",
-    Icon = "images",
-    Locked = false,
-})
-
-local presets = {
-    { Title = "Rose 1", Url = "https://cdn.discordapp.com/attachments/1565001794206175263/1565024938916708412/c220a124-e9a6-4299-a2ae-cdc3544279d6.jpg?ex=6ae3668e&is=6ae2150e&hm=899a2023f6a9e5b7054aeff53f04e545674d4c05cd8b47a8b1c4d062aa8bc3ef&" },
-    { Title = "uwu 2", Url = "https://cdn.discordapp.com/attachments/1565001794206175263/1565025124426457158/f25b8ce6-465a-4fd7-9477-e304b4e29219.jpg?ex=6b1e117a&is=6b1cbffa&hm=563f1524736ad51899b9a608aa1d0326d988b52a430d6fbce0117d7b74cd57be&" },
-    { Title = "Funny 3", Url = "https://i.pinimg.com/736x/c9/b6/6d/c9b66dc9f604fb28007129ddd8cfc5c7.jpg" },
-    { Title = "dog", Url = "https://cdn.discordapp.com/attachments/1565001794206175263/1565024929856880670/In_honor_of_National_Dog_Day_were_sharing_some_of_the_teams_favorite_dog_memes___Got_a_favorite_of_your_own__Drop_it_in_the_comments.jpg?ex=6b1e114c&is=6b1cbfcc&hm=258bea79a0d262d1db60ae1fea4e0bb9a28d9d8ea2e77610ecd7dfb2bd9e1fec&" },
-}
-
-local selectedPreset = presets[1]
-local presetFilter = ""
-local isDrawingPreset = false
-
-local function getPresetTitles()
-    local titles = {}
-    local query = string.lower(presetFilter or "")
-    for _, item in ipairs(presets) do
-        if query == "" or string.find(string.lower(item.Title), query, 1, true) then
-            table.insert(titles, item.Title)
-        end
-    end
-    return titles
-end
-
-local function findPresetByTitle(title)
-    for _, item in ipairs(presets) do
-        if item.Title == title then
-            return item
-        end
-    end
-    return nil
-end
-
-local function triggerPresetDraw(preset)
-    if not preset or not preset.Url or preset.Url == "" then
-        log("no valid preset selected", true)
-        return
-    end
-    if isDrawingPreset then
-        log("already drawing a preset, wait for finish", true)
-        return
-    end
-    isDrawingPreset = true
-    pendingUrl = preset.Url
-    task.spawn(function()
-        local ok, err = pcall(function()
-            draw_from_url(preset.Url)
-        end)
-        if not ok then
-            log("preset draw error: " .. tostring(err), true)
-        end
-        isDrawingPreset = false
-    end)
-end
-
--- Search / filter presets by title
-PresetsTab:Input({
-    Title = "Search Presets",
-    Value = "",
-    Placeholder = "Filter preset name...",
-    Callback = function(text)
-        presetFilter = text or ""
-    end
-})
-
--- Dropdown selector + quick draw
-local PresetDropdown = PresetsTab:Dropdown({
-    Title = "Select Preset",
-    Values = getPresetTitles(),
-    Value = selectedPreset and selectedPreset.Title or "",
-    Callback = function(option)
-        local chosen = findPresetByTitle(option)
-        if chosen then
-            selectedPreset = chosen
-            pendingUrl = chosen.Url
-            log("selected preset: " .. chosen.Title)
-        end
-    end
-})
-
-PresetsTab:Button({
-    Title = "Draw Selected Preset",
-    Callback = function()
-        triggerPresetDraw(selectedPreset)
-    end
-})
-
-PresetsTab:Button({
-    Title = "Load Selected Into URL Box",
-    Callback = function()
-        if selectedPreset then
-            pendingUrl = selectedPreset.Url
-            log("loaded url into pendingUrl: " .. selectedPreset.Title)
-        end
-    end
-})
-
--- Add a custom preset at runtime
-local newPresetTitle = ""
-local newPresetUrl = ""
-
-PresetsTab:Input({
-    Title = "New Preset Title",
-    Value = "",
-    Placeholder = "My Preset",
-    Callback = function(text)
-        newPresetTitle = text or ""
-    end
-})
-
-PresetsTab:Input({
-    Title = "New Preset URL",
-    Value = "",
-    Placeholder = "https://example.com/image.png",
-    Callback = function(text)
-        newPresetUrl = text or ""
-    end
-})
-
-PresetsTab:Button({
-    Title = "Add Custom Preset",
-    Callback = function()
-        local cleanTitle = string.match(newPresetTitle, "^%s*(.-)%s*$")
-        local cleanUrl = string.match(newPresetUrl, "^%s*(.-)%s*$")
-        if cleanTitle == "" or cleanUrl == "" then
-            log("preset title and url are required", true)
-            return
-        end
-        local entry = { Title = cleanTitle, Url = cleanUrl }
-        table.insert(presets, entry)
-        selectedPreset = entry
-        pendingUrl = cleanUrl
-        if PresetDropdown and PresetDropdown.Refresh then
-            pcall(function()
-                PresetDropdown:Refresh(getPresetTitles(), cleanTitle)
-            end)
-        end
-        PresetsTab:Button({
-            Title = entry.Title,
-            Callback = function()
-                selectedPreset = entry
-                triggerPresetDraw(entry)
-            end
-        })
-        log("added preset: " .. cleanTitle)
-    end
-})
-
--- Direct preset buttons (preserves your original one-tap draw behavior)
-for _, preset in ipairs(presets) do
-    PresetsTab:Button({
-        Title = preset.Title,
-        Callback = function()
-            selectedPreset = preset
-            triggerPresetDraw(preset)
-        end
-    })
-end
+local WorldPresets = {  
+    {  
+        Name="Sunset",  
+        Sky={"rbxassetid://323494035","rbxassetid://323494368","rbxassetid://323494130","rbxassetid://323494252","rbxassetid://323494067","rbxassetid://323493360"},  
+        Time=17.2,Brightness=2.2,Exposure=0.15,  
+        Ambient=Color3.fromRGB(255,180,150),Outdoor=Color3.fromRGB(255,200,170),Fog=Color3.fromRGB(255,185,155),FogEnd=1800,  
+        AtmosColor=Color3.fromRGB(255,190,165),AtmosDecay=Color3.fromRGB(170,120,110),Density=0.12,Haze=0.45,Glare=0.22,Contrast=0.03,Saturation=0.12,Tint=Color3.fromRGB(255,225,215)  
+    },  
+    {  
+        Name="Blue Sky",  
+        Sky={"rbxassetid://135483466","rbxassetid://135483484","rbxassetid://135483461","rbxassetid://135483495","rbxassetid://135483499","rbxassetid://135483475"},  
+        Time=13.5,Brightness=2.5,Exposure=0.2,  
+        Ambient=Color3.fromRGB(175,205,255),Outdoor=Color3.fromRGB(200,220,255),Fog=Color3.fromRGB(175,210,255),FogEnd=2500,  
+        AtmosColor=Color3.fromRGB(180,215,255),AtmosDecay=Color3.fromRGB(110,145,195),Density=0.07,Haze=0.2,Glare=0.15,Contrast=0.02,Saturation=0.12,Tint=Color3.fromRGB(220,235,255)  
+    },  
+    {  
+        Name="Galaxy",  
+        Sky={"rbxassetid://159454299","rbxassetid://159454296","rbxassetid://159454293","rbxassetid://159454286","rbxassetid://159454300","rbxassetid://159454288"},  
+        Time=12,Brightness=1.5,Exposure=0.2,  
+        Ambient=Color3.fromRGB(85,75,145),Outdoor=Color3.fromRGB(105,95,175),Fog=Color3.fromRGB(75,70,145),FogEnd=1800,  
+        AtmosColor=Color3.fromRGB(135,125,220),AtmosDecay=Color3.fromRGB(75,65,140),Density=0.08,Haze=0.3,Glare=0.12,Contrast=0.08,Saturation=0.18,Tint=Color3.fromRGB(220,215,255)  
+    },  
+    {  
+        Name="Space Wave",  
+        Sky={"rbxassetid://16262356578","rbxassetid://16262358026","rbxassetid://16262360469","rbxassetid://16262362003","rbxassetid://16262363873","rbxassetid://16262366016"},  
+        Time=14,Brightness=1.8,Exposure=0.25,  
+        Ambient=Color3.fromRGB(80,110,190),Outdoor=Color3.fromRGB(100,135,220),Fog=Color3.fromRGB(70,100,190),FogEnd=2000,  
+        AtmosColor=Color3.fromRGB(100,145,240),AtmosDecay=Color3.fromRGB(50,80,165),Density=0.1,Haze=0.4,Glare=0.18,Contrast=0.08,Saturation=0.18,Tint=Color3.fromRGB(205,225,255)  
+    },  
+    {  
+        Name="Turquoise",  
+        Sky={"rbxassetid://47974894","rbxassetid://47974690","rbxassetid://47974821","rbxassetid://47974776","rbxassetid://47974859","rbxassetid://47974909"},  
+        Time=13,Brightness=2.4,Exposure=0.15,  
+        Ambient=Color3.fromRGB(100,210,215),Outdoor=Color3.fromRGB(130,230,230),Fog=Color3.fromRGB(100,205,215),FogEnd=2200,  
+        AtmosColor=Color3.fromRGB(110,225,225),AtmosDecay=Color3.fromRGB(50,140,150),Density=0.08,Haze=0.25,Glare=0.18,Contrast=0.03,Saturation=0.2,Tint=Color3.fromRGB(205,255,255)  
+    },  
+    {  
+        Name="Bright Pink",  
+        Sky={"rbxassetid://271042516","rbxassetid://271077243","rbxassetid://271042556","rbxassetid://271042310","rbxassetid://271042467","rbxassetid://271077958"},  
+        Time=15,Brightness=2.4,Exposure=0.2,  
+        Ambient=Color3.fromRGB(255,145,210),Outdoor=Color3.fromRGB(255,180,225),Fog=Color3.fromRGB(255,150,215),FogEnd=1900,  
+        AtmosColor=Color3.fromRGB(255,160,225),AtmosDecay=Color3.fromRGB(155,70,130),Density=0.1,Haze=0.35,Glare=0.2,Contrast=0.04,Saturation=0.22,Tint=Color3.fromRGB(255,215,240)  
+    },  
+    {  
+        Name="Neptune",  
+        Sky={"rbxassetid://218955819","rbxassetid://218953419","rbxassetid://218954524","rbxassetid://218958493","rbxassetid://218957134","rbxassetid://218950090"},  
+        Time=13,Brightness=2,Exposure=0.15,  
+        Ambient=Color3.fromRGB(120,180,230),Outdoor=Color3.fromRGB(155,205,245),Fog=Color3.fromRGB(120,190,235),FogEnd=2000,  
+        AtmosColor=Color3.fromRGB(125,195,245),AtmosDecay=Color3.fromRGB(70,125,180),Density=0.1,Haze=0.35,Glare=0.15,Contrast=0.04,Saturation=0.15,Tint=Color3.fromRGB(210,235,255)  
+    },  
+    {  
+        Name="Golden Hour",  
+        Sky={"rbxassetid://323494035","rbxassetid://323494368","rbxassetid://323494130","rbxassetid://323494252","rbxassetid://323494067","rbxassetid://323493360"},  
+        Time=16,Brightness=2.6,Exposure=0.25,  
+        Ambient=Color3.fromRGB(255,210,150),Outdoor=Color3.fromRGB(255,225,175),Fog=Color3.fromRGB(255,210,165),FogEnd=2200,  
+        AtmosColor=Color3.fromRGB(255,220,180),AtmosDecay=Color3.fromRGB(160,125,85),Density=0.06,Haze=0.2,Glare=0.25,Contrast=0.03,Saturation=0.16,Tint=Color3.fromRGB(255,235,205)  
+    },  
+    {  
+        Name="Soft Day",  
+        Sky={"rbxassetid://135483466","rbxassetid://135483484","rbxassetid://135483461","rbxassetid://135483495","rbxassetid://135483499","rbxassetid://135483475"},  
+        Time=12,Brightness=2.4,Exposure=0.25,  
+        Ambient=Color3.fromRGB(205,215,235),Outdoor=Color3.fromRGB(225,230,245),Fog=Color3.fromRGB(205,220,240),FogEnd=2500,  
+        AtmosColor=Color3.fromRGB(220,235,255),AtmosDecay=Color3.fromRGB(150,170,200),Density=0.04,Haze=0.15,Glare=0.1,Contrast=0,Saturation=0.06,Tint=Color3.fromRGB(240,245,255)  
+    },  
+    {  
+        Name="Elegant Morning",  
+        Sky={"rbxassetid://153767241","rbxassetid://153767216","rbxassetid://153767266","rbxassetid://153767200","rbxassetid://153767231","rbxassetid://153767288"},  
+        Time=8.2,Brightness=2.6,Exposure=0.25,  
+        Ambient=Color3.fromRGB(210,225,255),Outdoor=Color3.fromRGB(225,235,255),Fog=Color3.fromRGB(205,225,255),FogEnd=2200,  
+        AtmosColor=Color3.fromRGB(205,225,255),AtmosDecay=Color3.fromRGB(145,175,210),Density=0.1,Haze=0.3,Glare=0.2,Contrast=0.02,Saturation=0.08,Tint=Color3.fromRGB(225,235,255)  
+    },  
+    {  
+        Name="Pink Sunset",  
+        Sky={"rbxassetid://323494035","rbxassetid://323494368","rbxassetid://323494130","rbxassetid://323494252","rbxassetid://323494067","rbxassetid://323493360"},  
+        Time=18,Brightness=2,Exposure=0.2,  
+        Ambient=Color3.fromRGB(255,150,210),Outdoor=Color3.fromRGB(255,180,220),Fog=Color3.fromRGB(255,155,215),FogEnd=1700,  
+        AtmosColor=Color3.fromRGB(255,165,220),AtmosDecay=Color3.fromRGB(160,80,130),Density=0.14,Haze=0.5,Glare=0.25,Contrast=0.04,Saturation=0.2,Tint=Color3.fromRGB(255,220,240)  
+    }  
+}  
+  
+local function ClearKittyWorldEffects()  
+    for _,object in ipairs(game:GetService("Lighting"):GetChildren()) do  
+        if object.Name=="VIREXSky" or object.Name=="VIREXAtmosphere" or object.Name=="VIREXColorCorrection" or object.Name=="VIREXBloom" then  
+            object:Destroy()  
+        end  
+    end  
+end  
+  
+local function ApplyWorldPreset(preset)  
+    if not preset then return end  
+    local Lighting=game:GetService("Lighting")  
+    ClearKittyWorldEffects()  
+  
+    local sky=Instance.new("Sky")  
+    sky.Name="VIREXSky"  
+    sky.SkyboxBk=preset.Sky[1]  
+    sky.SkyboxDn=preset.Sky[2]  
+    sky.SkyboxFt=preset.Sky[3]  
+    sky.SkyboxLf=preset.Sky[4]  
+    sky.SkyboxRt=preset.Sky[5]  
+    sky.SkyboxUp=preset.Sky[6]  
+    sky.CelestialBodiesShown=true  
+    sky.StarCount=3000  
+    sky.Parent=Lighting  
+  
+    Lighting.ClockTime=preset.Time  
+    Lighting.Brightness=preset.Brightness  
+    Lighting.ExposureCompensation=preset.Exposure  
+    Lighting.Ambient=preset.Ambient  
+    Lighting.OutdoorAmbient=preset.Outdoor  
+    Lighting.FogColor=preset.Fog  
+    Lighting.FogStart=0  
+    Lighting.FogEnd=preset.FogEnd  
+  
+    local atmosphere=Instance.new("Atmosphere")  
+    atmosphere.Name="VIREXAtmosphere"  
+    atmosphere.Color=preset.AtmosColor  
+    atmosphere.Decay=preset.AtmosDecay  
+    atmosphere.Density=preset.Density  
+    atmosphere.Haze=preset.Haze  
+    atmosphere.Glare=preset.Glare  
+    atmosphere.Parent=Lighting  
+  
+    local correction=Instance.new("ColorCorrectionEffect")  
+    correction.Name="VIREXColorCorrection"  
+    correction.Brightness=0.03  
+    correction.Contrast=preset.Contrast  
+    correction.Saturation=preset.Saturation  
+    correction.TintColor=preset.Tint  
+    correction.Parent=Lighting  
+  
+    local bloom=Instance.new("BloomEffect")  
+    bloom.Name="VIREXBloom"  
+    bloom.Intensity=0.12  
+    bloom.Size=24  
+    bloom.Threshold=1.2  
+    bloom.Parent=Lighting  
+end  
+  
+local WorldGroup=World:create_group("Sky Changer","left")  
+  
+local WorldNames={}  
+for _,preset in ipairs(WorldPresets) do  
+    WorldNames[#WorldNames+1]=preset.Name  
+end  
+  
+local WorldEnabled=false  
+local WorldSelected=WorldNames[1]  
+  
+WorldGroup:create_toggle("world_sky_changer",{  
+    title="Sky Changer",  
+    default=false,  
+    callback=function(value)  
+        WorldEnabled=value  
+        if value then  
+            for _,preset in ipairs(WorldPresets) do  
+                if preset.Name==WorldSelected then  
+                    ApplyWorldPreset(preset)  
+                    break  
+                end  
+            end  
+        else  
+            ClearKittyWorldEffects()  
+        end  
+    end,  
+})  
+  
+WorldGroup:create_dropdown("world_sky_preset",{  
+    title="Sky Preset",  
+    options=WorldNames,  
+    default=WorldNames[1],  
+    callback=function(value)  
+        WorldSelected=value  
+        if WorldEnabled then  
+            for _,preset in ipairs(WorldPresets) do  
+                if preset.Name==value then  
+                    ApplyWorldPreset(preset)  
+                    break  
+                end  
+            end  
+        end  
+    end,  
+})  
