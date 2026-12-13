@@ -342,7 +342,7 @@ do
 		Icon = "rbxassetid://103877612231883",
 		Author = "Murder Mystery 2",
 		Folder = "FVLV2",
-		Background = "rbxassetid://82490307807693",
+		Background = "rbxassetid://114769462880862",
 		Size = UDim2.fromOffset(math.clamp((workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)).X - 24, 320, 850), math.clamp((workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)).Y - 24, 240, 560)),
 	}
 
