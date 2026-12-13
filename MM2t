@@ -1383,7 +1383,7 @@ list2.farewell = function()
 
 	list2.card({
 		title = "Bye bye!",
-		subtitle = "Thanks for running F$VL",
+		subtitle = "Thanks for running KERRHUB",
 		body = "See you next time.",
 	})
 end
