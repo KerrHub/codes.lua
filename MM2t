@@ -14113,7 +14113,7 @@ list2.cfgPick = function(flag200)
 	if flag201 == list2.DEFAULT_CFG and flag200 ~= "load" then
 		obj2:Notify({
 			Title = "Protected Config",
-			Content = "F$VL_Default is the built-in fallback - it cannot be " .. (flag200 == "delete" and "deleted." or "overwritten."),
+			Content = "KERR_Default is the built-in fallback - it cannot be " .. (flag200 == "delete" and "deleted." or "overwritten."),
 			Duration = 5,
 			Icon = "shield",
 		})
