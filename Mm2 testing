@@ -1,0 +1,1237 @@
+-- Kerr hub Black & White Aesthetic UI with Tabs + Live Role/Gun Radar + Target Selector & Fling (Standalone Luau UI)
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- Fallback state if standalone-tested without the MM2 script's `state` table
+local state = state or {
+	-- Main / Combat
+	aimbotEnabled = false,
+	autoAimEnabled = false,
+	autoAimWallbang = false,
+	autoAimRaycast = false,
+	killAuraEnabled = false,
+	killAuraRange = 15,
+	targetUsername = "",
+	flingForwardOffset = 3.0,
+	flingYOffset = 0,
+	flingYVelocityFactor = 0.15,
+	isFlinging = false,
+
+	-- Autofarm
+	autofarmEnabled = false,
+	autofarmMode = "Coin",
+	autofarmTweenSpeed = 22,
+	afterFarmAction = "Farm exp",
+	autoTakeGun = false,
+	avoidMurderer = false,
+	avoidDistance = 35,
+	autoVoteRunning = false,
+	autoOpenCratesEnabled = false,
+
+	-- Movement
+	speedEnabled = false,
+	speedValue = 16,
+	speedMode = "WalkSpeed",
+	jumpPowerEnabled = false,
+	jumpPowerValue = 50,
+	bhopEnabled = false,
+	autoBhop = false,
+	flightEnabled = false,
+	flightSpeed = 50,
+	antiFlingEnabled = false,
+	spinbotEnabled = false,
+	spinbotSpeed = 30,
+
+	-- ESP / Visuals
+	espEnabled = false,
+	chamsEnabled = true,
+	boxEspEnabled = false,
+	nameEspEnabled = true,
+	roleEspEnabled = true,
+	gunEspEnabled = true,
+	skeletonEspEnabled = false,
+	valueCalculatorEnabled = true,
+}
+
+local Config = {
+	FolderName = "Kerr hub",
+	HubName = "Kerr hub",
+	Subtitle = "mm2 monochrome ui",
+	LogoUrl = "https://raw.githubusercontent.com/KerrHub/Kerrhub.png/refs/heads/main/ee9e294b-1188-4e15-a17d-e98e53669cdb.jpeg",
+	BackgroundUrl = "https://raw.githubusercontent.com/KerrHub/Kerrhub.png/refs/heads/main/_.jpeg",
+	BackgroundTransparency = 0.72,
+	DefaultTab = "Main / Combat",
+}
+
+local function getGuiParent()
+	if typeof(gethui) == "function" then
+		local ok, hui = pcall(gethui)
+		if ok and hui then return hui end
+	end
+	local okCore, core = pcall(function() return CoreGui end)
+	if okCore and core then return core end
+	if LocalPlayer then
+		return LocalPlayer:FindFirstChildOfClass("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui")
+	end
+	return nil
+end
+
+local parentGui = getGuiParent()
+if not parentGui then return end
+
+local existing = parentGui:FindFirstChild("KerrHubMM2UI")
+if existing then existing:Destroy() end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "KerrHubMM2UI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.Enabled = true
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = parentGui
+
+local uiConnections = {}
+local function trackUiConn(conn)
+	table.insert(uiConnections, conn)
+	return conn
+end
+
+-- Main Window
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.fromOffset(830, 490)
+MainFrame.Position = UDim2.new(0.5, -415, 0.5, -245)
+MainFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
+MainFrame.BorderSizePixel = 0
+MainFrame.ClipsDescendants = true
+MainFrame.Active = true
+MainFrame.Parent = ScreenGui
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 14)
+MainCorner.Parent = MainFrame
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Color3.fromRGB(245, 245, 247)
+MainStroke.Transparency = 0.84
+MainStroke.Thickness = 1
+MainStroke.Parent = MainFrame
+
+-- Background Layer
+local BackgroundImage = Instance.new("ImageLabel")
+BackgroundImage.Name = "BackgroundImage"
+BackgroundImage.Size = UDim2.fromScale(1, 1)
+BackgroundImage.BackgroundTransparency = 1
+BackgroundImage.BorderSizePixel = 0
+BackgroundImage.Image = Config.BackgroundUrl
+BackgroundImage.ImageColor3 = Color3.fromRGB(220, 220, 225)
+BackgroundImage.ScaleType = Enum.ScaleType.Crop
+BackgroundImage.ZIndex = 0
+BackgroundImage.Parent = MainFrame
+
+local BackgroundTint = Instance.new("Frame")
+BackgroundTint.Name = "BackgroundTint"
+BackgroundTint.Size = UDim2.fromScale(1, 1)
+BackgroundTint.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
+BackgroundTint.BackgroundTransparency = math.clamp(Config.BackgroundTransparency or 0.72, 0, 1)
+BackgroundTint.BorderSizePixel = 0
+BackgroundTint.ZIndex = 1
+BackgroundTint.Parent = MainFrame
+
+-- Top Bar
+local TopBar = Instance.new("Frame")
+TopBar.Name = "TopBar"
+TopBar.Size = UDim2.new(1, 0, 0, 62)
+TopBar.BackgroundColor3 = Color3.fromRGB(16, 16, 19)
+TopBar.BackgroundTransparency = 0.25
+TopBar.BorderSizePixel = 0
+TopBar.ZIndex = 3
+TopBar.Parent = MainFrame
+
+local TopDivider = Instance.new("Frame")
+TopDivider.Size = UDim2.new(1, 0, 0, 1)
+TopDivider.Position = UDim2.new(0, 0, 1, -1)
+TopDivider.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+TopDivider.BackgroundTransparency = 0.88
+TopDivider.BorderSizePixel = 0
+TopDivider.ZIndex = 4
+TopDivider.Parent = TopBar
+
+local BrandLogo = Instance.new("ImageLabel")
+BrandLogo.Size = UDim2.fromOffset(38, 38)
+BrandLogo.Position = UDim2.fromOffset(16, 12)
+BrandLogo.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+BrandLogo.BorderSizePixel = 0
+BrandLogo.Image = Config.LogoUrl
+BrandLogo.ScaleType = Enum.ScaleType.Crop
+BrandLogo.ZIndex = 4
+BrandLogo.Parent = TopBar
+
+local BrandLogoCorner = Instance.new("UICorner")
+BrandLogoCorner.CornerRadius = UDim.new(0, 10)
+BrandLogoCorner.Parent = BrandLogo
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.fromOffset(260, 22)
+TitleLabel.Position = UDim2.fromOffset(64, 11)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Text = string.upper(Config.HubName)
+TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleLabel.TextSize = 16
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.ZIndex = 4
+TitleLabel.Parent = TopBar
+
+local SubtitleLabel = Instance.new("TextLabel")
+SubtitleLabel.Size = UDim2.fromOffset(260, 16)
+SubtitleLabel.Position = UDim2.fromOffset(64, 33)
+SubtitleLabel.BackgroundTransparency = 1
+SubtitleLabel.Text = string.upper(Config.Subtitle)
+SubtitleLabel.TextColor3 = Color3.fromRGB(165, 165, 172)
+SubtitleLabel.TextSize = 10
+SubtitleLabel.Font = Enum.Font.GothamMedium
+SubtitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+SubtitleLabel.ZIndex = 4
+SubtitleLabel.Parent = TopBar
+
+local CloseButton = Instance.new("TextButton")
+CloseButton.Name = "CloseButton"
+CloseButton.Size = UDim2.fromOffset(32, 32)
+CloseButton.Position = UDim2.new(1, -46, 0.5, -16)
+CloseButton.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+CloseButton.BackgroundTransparency = 0.15
+CloseButton.BorderSizePixel = 0
+CloseButton.Text = "X"
+CloseButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseButton.TextSize = 13
+CloseButton.Font = Enum.Font.GothamBold
+CloseButton.ZIndex = 5
+CloseButton.Parent = TopBar
+
+local CloseCorner = Instance.new("UICorner")
+CloseCorner.CornerRadius = UDim.new(0, 8)
+CloseCorner.Parent = CloseButton
+
+-- Left Navigation Rail
+local Rail = Instance.new("Frame")
+Rail.Name = "Rail"
+Rail.Size = UDim2.new(0, 174, 1, -63)
+Rail.Position = UDim2.fromOffset(0, 63)
+Rail.BackgroundColor3 = Color3.fromRGB(14, 14, 17)
+Rail.BackgroundTransparency = 0.32
+Rail.BorderSizePixel = 0
+Rail.ZIndex = 3
+Rail.Parent = MainFrame
+
+local RailDivider = Instance.new("Frame")
+RailDivider.Size = UDim2.new(0, 1, 1, 0)
+RailDivider.Position = UDim2.new(1, -1, 0, 0)
+RailDivider.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+RailDivider.BackgroundTransparency = 0.88
+RailDivider.BorderSizePixel = 0
+RailDivider.ZIndex = 4
+RailDivider.Parent = Rail
+
+local NavTitle = Instance.new("TextLabel")
+NavTitle.Size = UDim2.new(1, -24, 0, 18)
+NavTitle.Position = UDim2.fromOffset(14, 14)
+NavTitle.BackgroundTransparency = 1
+NavTitle.Text = "MODULES"
+NavTitle.TextColor3 = Color3.fromRGB(130, 130, 138)
+NavTitle.TextSize = 10
+NavTitle.Font = Enum.Font.GothamBold
+NavTitle.TextXAlignment = Enum.TextXAlignment.Left
+NavTitle.ZIndex = 4
+NavTitle.Parent = Rail
+
+local NavListHolder = Instance.new("Frame")
+NavListHolder.Size = UDim2.new(1, -16, 1, -104)
+NavListHolder.Position = UDim2.fromOffset(8, 36)
+NavListHolder.BackgroundTransparency = 1
+NavListHolder.ZIndex = 4
+NavListHolder.Parent = Rail
+
+local NavListLayout = Instance.new("UIListLayout")
+NavListLayout.Padding = UDim.new(0, 6)
+NavListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+NavListLayout.Parent = NavListHolder
+
+local FooterInfo = Instance.new("TextLabel")
+FooterInfo.Size = UDim2.new(1, -24, 0, 42)
+FooterInfo.Position = UDim2.new(0, 12, 1, -54)
+FooterInfo.BackgroundTransparency = 1
+FooterInfo.Text = "BW EDITION\nTOGGLE: RIGHT SHIFT"
+FooterInfo.TextColor3 = Color3.fromRGB(145, 145, 152)
+FooterInfo.TextSize = 10
+FooterInfo.Font = Enum.Font.GothamMedium
+FooterInfo.TextXAlignment = Enum.TextXAlignment.Left
+FooterInfo.ZIndex = 4
+FooterInfo.Parent = Rail
+
+-- Workspace Area
+local WorkspaceContainer = Instance.new("Frame")
+WorkspaceContainer.Name = "WorkspaceContainer"
+WorkspaceContainer.Size = UDim2.new(1, -190, 1, -78)
+WorkspaceContainer.Position = UDim2.fromOffset(182, 70)
+WorkspaceContainer.BackgroundTransparency = 1
+WorkspaceContainer.ZIndex = 3
+WorkspaceContainer.Parent = MainFrame
+
+local HeaderRow = Instance.new("Frame")
+HeaderRow.Name = "HeaderRow"
+HeaderRow.Size = UDim2.new(1, 0, 0, 28)
+HeaderRow.BackgroundTransparency = 1
+HeaderRow.ZIndex = 4
+HeaderRow.Parent = WorkspaceContainer
+
+local SectionLabel = Instance.new("TextLabel")
+SectionLabel.Size = UDim2.new(1, -196, 1, 0)
+SectionLabel.BackgroundTransparency = 1
+SectionLabel.Text = "MAIN / COMBAT"
+SectionLabel.TextColor3 = Color3.fromRGB(235, 235, 240)
+SectionLabel.TextSize = 12
+SectionLabel.Font = Enum.Font.GothamBold
+SectionLabel.TextXAlignment = Enum.TextXAlignment.Left
+SectionLabel.ZIndex = 4
+SectionLabel.Parent = HeaderRow
+
+local FilterBox = Instance.new("TextBox")
+FilterBox.Name = "FilterBox"
+FilterBox.Size = UDim2.fromOffset(186, 26)
+FilterBox.Position = UDim2.new(1, -186, 0.5, -13)
+FilterBox.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+FilterBox.BackgroundTransparency = 0.15
+FilterBox.BorderSizePixel = 0
+FilterBox.PlaceholderText = "Filter controls..."
+FilterBox.PlaceholderColor3 = Color3.fromRGB(130, 130, 138)
+FilterBox.Text = ""
+FilterBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+FilterBox.TextSize = 11
+FilterBox.Font = Enum.Font.GothamMedium
+FilterBox.ClearTextOnFocus = false
+FilterBox.ZIndex = 5
+FilterBox.Parent = HeaderRow
+
+local FilterCorner = Instance.new("UICorner")
+FilterCorner.CornerRadius = UDim.new(0, 7)
+FilterCorner.Parent = FilterBox
+
+local FilterStroke = Instance.new("UIStroke")
+FilterStroke.Color = Color3.fromRGB(255, 255, 255)
+FilterStroke.Transparency = 0.76
+FilterStroke.Thickness = 1
+FilterStroke.Parent = FilterBox
+
+local PagesHolder = Instance.new("Frame")
+PagesHolder.Name = "PagesHolder"
+PagesHolder.Size = UDim2.new(1, 0, 1, -34)
+PagesHolder.Position = UDim2.fromOffset(0, 34)
+PagesHolder.BackgroundTransparency = 1
+PagesHolder.ZIndex = 3
+PagesHolder.Parent = WorkspaceContainer
+
+-- Control Builders (Toggle & Stepper/Number)
+local tabPages = {}
+local tabButtons = {}
+local searchableRows = {}
+
+local function createPage(tabName, orderIndex)
+	local page = Instance.new("ScrollingFrame")
+	page.Name = tabName:gsub("[^%w]", "_") .. "_Page"
+	page.Size = UDim2.fromScale(1, 1)
+	page.BackgroundTransparency = 1
+	page.ScrollBarThickness = 3
+	page.ScrollBarImageColor3 = Color3.fromRGB(255, 255, 255)
+	page.CanvasSize = UDim2.new(0, 0, 0, 0)
+	page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	page.Visible = false
+	page.ZIndex = 4
+	page.Parent = PagesHolder
+
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 8)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = page
+
+	local pad = Instance.new("UIPadding")
+	pad.PaddingRight = UDim.new(0, 6)
+	pad.PaddingBottom = UDim.new(0, 8)
+	pad.Parent = page
+
+	tabPages[tabName] = page
+
+	local btn = Instance.new("TextButton")
+	btn.Name = tabName
+	btn.Size = UDim2.new(1, 0, 0, 34)
+	btn.LayoutOrder = orderIndex
+	btn.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+	btn.BackgroundTransparency = 0.25
+	btn.BorderSizePixel = 0
+	btn.Text = "   " .. string.upper(tabName)
+	btn.TextColor3 = Color3.fromRGB(185, 185, 192)
+	btn.TextSize = 11
+	btn.Font = Enum.Font.GothamBold
+	btn.TextXAlignment = Enum.TextXAlignment.Left
+	btn.TextTruncate = Enum.TextTruncate.AtEnd
+	btn.AutoButtonColor = false
+	btn.ZIndex = 5
+	btn.Parent = NavListHolder
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = btn
+
+	local bar = Instance.new("Frame")
+	bar.Name = "Indicator"
+	bar.Size = UDim2.fromOffset(3, 14)
+	bar.Position = UDim2.fromOffset(7, 10)
+	bar.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
+	bar.BorderSizePixel = 0
+	bar.Visible = false
+	bar.ZIndex = 6
+	bar.Parent = btn
+
+	local barCorner = Instance.new("UICorner")
+	barCorner.CornerRadius = UDim.new(1, 0)
+	barCorner.Parent = bar
+
+	tabButtons[tabName] = { button = btn, indicator = bar }
+	return page
+end
+
+local function selectTab(tabName)
+	for name, page in pairs(tabPages) do
+		page.Visible = (name == tabName)
+	end
+	for name, entry in pairs(tabButtons) do
+		local active = (name == tabName)
+		entry.button.BackgroundColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(20, 20, 24)
+		entry.button.BackgroundTransparency = active and 0 or 0.25
+		entry.button.TextColor3 = active and Color3.fromRGB(10, 10, 12) or Color3.fromRGB(185, 185, 192)
+		entry.indicator.Visible = active
+	end
+	SectionLabel.Text = string.upper(tabName)
+end
+
+local function addToggleRow(parent, tabName, labelText, stateKey, orderIndex, onChanged)
+	local row = Instance.new("Frame")
+	row.Name = labelText
+	row.Size = UDim2.new(1, 0, 0, 38)
+	row.LayoutOrder = orderIndex
+	row.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+	row.BackgroundTransparency = 0.16
+	row.BorderSizePixel = 0
+	row.ZIndex = 5
+	row.Parent = parent
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = row
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(255, 255, 255)
+	stroke.Transparency = 0.84
+	stroke.Thickness = 1
+	stroke.Parent = row
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -74, 1, 0)
+	lbl.Position = UDim2.fromOffset(12, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = labelText
+	lbl.TextColor3 = Color3.fromRGB(240, 240, 245)
+	lbl.TextSize = 12
+	lbl.Font = Enum.Font.GothamMedium
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextTruncate = Enum.TextTruncate.AtEnd
+	lbl.ZIndex = 6
+	lbl.Parent = row
+
+	local switchBtn = Instance.new("TextButton")
+	switchBtn.Size = UDim2.fromOffset(46, 22)
+	switchBtn.Position = UDim2.new(1, -58, 0.5, -11)
+	switchBtn.BorderSizePixel = 0
+	switchBtn.TextSize = 10
+	switchBtn.Font = Enum.Font.GothamBold
+	switchBtn.ZIndex = 6
+	switchBtn.Parent = row
+
+	local swCorner = Instance.new("UICorner")
+	swCorner.CornerRadius = UDim.new(1, 0)
+	swCorner.Parent = switchBtn
+
+	local function refreshVisual()
+		local enabled = state[stateKey] == true
+		switchBtn.Text = enabled and "ON" or "OFF"
+		switchBtn.BackgroundColor3 = enabled and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(32, 32, 38)
+		switchBtn.TextColor3 = enabled and Color3.fromRGB(10, 10, 12) or Color3.fromRGB(170, 170, 178)
+	end
+
+	refreshVisual()
+	switchBtn.MouseButton1Click:Connect(function()
+		state[stateKey] = not (state[stateKey] == true)
+		refreshVisual()
+		if typeof(onChanged) == "function" then
+			pcall(onChanged, state[stateKey])
+		end
+	end)
+
+	table.insert(searchableRows, {
+		tab = tabName,
+		frame = row,
+		haystack = string.lower(labelText .. " " .. stateKey),
+	})
+end
+
+local function addNumberRow(parent, tabName, labelText, stateKey, step, minVal, maxVal, orderIndex, onChanged)
+	local row = Instance.new("Frame")
+	row.Name = labelText
+	row.Size = UDim2.new(1, 0, 0, 38)
+	row.LayoutOrder = orderIndex
+	row.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+	row.BackgroundTransparency = 0.16
+	row.BorderSizePixel = 0
+	row.ZIndex = 5
+	row.Parent = parent
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = row
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(255, 255, 255)
+	stroke.Transparency = 0.84
+	stroke.Thickness = 1
+	stroke.Parent = row
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -138, 1, 0)
+	lbl.Position = UDim2.fromOffset(12, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = labelText
+	lbl.TextColor3 = Color3.fromRGB(240, 240, 245)
+	lbl.TextSize = 12
+	lbl.Font = Enum.Font.GothamMedium
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextTruncate = Enum.TextTruncate.AtEnd
+	lbl.ZIndex = 6
+	lbl.Parent = row
+
+	local minusBtn = Instance.new("TextButton")
+	minusBtn.Size = UDim2.fromOffset(24, 22)
+	minusBtn.Position = UDim2.new(1, -120, 0.5, -11)
+	minusBtn.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+	minusBtn.BorderSizePixel = 0
+	minusBtn.Text = "-"
+	minusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	minusBtn.TextSize = 13
+	minusBtn.Font = Enum.Font.GothamBold
+	minusBtn.ZIndex = 6
+	minusBtn.Parent = row
+
+	local minusCorner = Instance.new("UICorner")
+	minusCorner.CornerRadius = UDim.new(0, 6)
+	minusCorner.Parent = minusBtn
+
+	local valBox = Instance.new("TextBox")
+	valBox.Size = UDim2.fromOffset(54, 22)
+	valBox.Position = UDim2.new(1, -92, 0.5, -11)
+	valBox.BackgroundColor3 = Color3.fromRGB(12, 12, 15)
+	valBox.BorderSizePixel = 0
+	valBox.Text = tostring(state[stateKey] or 0)
+	valBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+	valBox.TextSize = 11
+	valBox.Font = Enum.Font.GothamBold
+	valBox.ClearTextOnFocus = false
+	valBox.ZIndex = 6
+	valBox.Parent = row
+
+	local valCorner = Instance.new("UICorner")
+	valCorner.CornerRadius = UDim.new(0, 6)
+	valCorner.Parent = valBox
+
+	local plusBtn = Instance.new("TextButton")
+	plusBtn.Size = UDim2.fromOffset(24, 22)
+	plusBtn.Position = UDim2.new(1, -34, 0.5, -11)
+	plusBtn.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+	plusBtn.BorderSizePixel = 0
+	plusBtn.Text = "+"
+	plusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	plusBtn.TextSize = 13
+	plusBtn.Font = Enum.Font.GothamBold
+	plusBtn.ZIndex = 6
+	plusBtn.Parent = row
+
+	local plusCorner = Instance.new("UICorner")
+	plusCorner.CornerRadius = UDim.new(0, 6)
+	plusCorner.Parent = plusBtn
+
+	local function setValue(v)
+		local clamped = math.clamp(math.floor(v * 100 + 0.5) / 100, minVal, maxVal)
+		state[stateKey] = clamped
+		valBox.Text = tostring(clamped)
+		if typeof(onChanged) == "function" then
+			pcall(onChanged, clamped)
+		end
+	end
+
+	minusBtn.MouseButton1Click:Connect(function()
+		setValue((tonumber(state[stateKey]) or minVal) - step)
+	end)
+	plusBtn.MouseButton1Click:Connect(function()
+		setValue((tonumber(state[stateKey]) or minVal) + step)
+	end)
+	valBox.FocusLost:Connect(function()
+		local parsed = tonumber(valBox.Text)
+		if parsed then
+			setValue(parsed)
+		else
+			valBox.Text = tostring(state[stateKey] or 0)
+		end
+	end)
+
+	table.insert(searchableRows, {
+		tab = tabName,
+		frame = row,
+		haystack = string.lower(labelText .. " " .. stateKey),
+	})
+end
+
+-- Create Requested Tabs
+local combatPage   = createPage("Main / Combat", 1)
+local autofarmPage = createPage("Autofarm", 2)
+local movementPage = createPage("Movement", 3)
+local espPage      = createPage("ESP / Visuals", 4)
+
+-- Live Role & Gun Radar Card inside Main / Combat
+local RadarCard = Instance.new("Frame")
+RadarCard.Name = "RoleAndGunRadar"
+RadarCard.Size = UDim2.new(1, 0, 0, 56)
+RadarCard.LayoutOrder = 0
+RadarCard.BackgroundColor3 = Color3.fromRGB(22, 22, 27)
+RadarCard.BackgroundTransparency = 0.1
+RadarCard.BorderSizePixel = 0
+RadarCard.ZIndex = 5
+RadarCard.Parent = combatPage
+
+local RadarCorner = Instance.new("UICorner")
+RadarCorner.CornerRadius = UDim.new(0, 8)
+RadarCorner.Parent = RadarCard
+
+local RadarStroke = Instance.new("UIStroke")
+RadarStroke.Color = Color3.fromRGB(255, 255, 255)
+RadarStroke.Transparency = 0.65
+RadarStroke.Thickness = 1
+RadarStroke.Parent = RadarCard
+
+local RadarTitle = Instance.new("TextLabel")
+RadarTitle.Size = UDim2.new(1, -20, 0, 16)
+RadarTitle.Position = UDim2.fromOffset(12, 7)
+RadarTitle.BackgroundTransparency = 1
+RadarTitle.Text = "LIVE MATCH RADAR — MURDERER / SHERIFF / GUN"
+RadarTitle.TextColor3 = Color3.fromRGB(165, 165, 175)
+RadarTitle.TextSize = 10
+RadarTitle.Font = Enum.Font.GothamBold
+RadarTitle.TextXAlignment = Enum.TextXAlignment.Left
+RadarTitle.ZIndex = 6
+RadarTitle.Parent = RadarCard
+
+local RadarStatus = Instance.new("TextLabel")
+RadarStatus.Size = UDim2.new(1, -20, 0, 20)
+RadarStatus.Position = UDim2.fromOffset(12, 26)
+RadarStatus.BackgroundTransparency = 1
+RadarStatus.Text = "Scanning lobby..."
+RadarStatus.TextColor3 = Color3.fromRGB(255, 255, 255)
+RadarStatus.TextSize = 12
+RadarStatus.Font = Enum.Font.GothamBold
+RadarStatus.TextXAlignment = Enum.TextXAlignment.Left
+RadarStatus.TextTruncate = Enum.TextTruncate.AtEnd
+RadarStatus.ZIndex = 6
+RadarStatus.Parent = RadarCard
+
+table.insert(searchableRows, {
+	tab = "Main / Combat",
+	frame = RadarCard,
+	haystack = "radar murderer sheriff gun role match live",
+})
+
+local function detectRoleInContainer(container)
+	if not container then return nil end
+	for _, item in ipairs(container:GetChildren()) do
+		if item:IsA("Tool") then
+			local n = string.lower(item.Name)
+			if n == "knife" or n:find("knife") then
+				return "Murderer"
+			elseif n == "gun" or n == "revolver" or n:find("gun") or n:find("revolver") then
+				return "Sheriff"
+			end
+		end
+	end
+	return nil
+end
+
+local function refreshRadar()
+	if not RadarStatus or not RadarStatus.Parent then return end
+	local murdererName = "None"
+	local sheriffName = "None"
+	local myHrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		local role = detectRoleInContainer(plr.Character) or detectRoleInContainer(plr:FindFirstChildOfClass("Backpack"))
+		if role == "Murderer" then
+			murdererName = plr.Name
+		elseif role == "Sheriff" then
+			sheriffName = plr.Name
+		end
+	end
+
+	local droppedGunInfo = "Held"
+	if sheriffName == "None" and myHrp then
+		local gunDrop = Workspace:FindFirstChild("GunDrop", true)
+		if gunDrop and gunDrop:IsA("BasePart") then
+			local dist = math.floor((gunDrop.Position - myHrp.Position).Magnitude)
+			droppedGunInfo = "Dropped (" .. tostring(dist) .. "m)"
+		else
+			droppedGunInfo = "Dropped"
+		end
+	end
+
+	RadarStatus.Text = string.format("Murd: %s  |  Sheriff: %s  |  Gun: %s", murdererName, sheriffName, droppedGunInfo)
+end
+
+trackUiConn(RunService.Heartbeat:Connect(function()
+	if ScreenGui.Enabled and MainFrame.Visible and tabPages["Main / Combat"].Visible then
+		refreshRadar()
+	end
+end))
+
+-- Populate Main / Combat
+addToggleRow(combatPage, "Main / Combat", "Camlock / Aimbot", "aimbotEnabled", 1)
+addToggleRow(combatPage, "Main / Combat", "Silent / Auto Aim", "autoAimEnabled", 2)
+addToggleRow(combatPage, "Main / Combat", "Wallbang", "autoAimWallbang", 3)
+addToggleRow(combatPage, "Main / Combat", "Raycast Check", "autoAimRaycast", 4)
+addToggleRow(combatPage, "Main / Combat", "Kill Aura", "killAuraEnabled", 5)
+addNumberRow(combatPage, "Main / Combat", "Kill Aura Range", "killAuraRange", 1, 5, 60, 6)
+
+-- Target Player Selector & Fling Controls (Main / Combat)
+state.targetUsername = state.targetUsername or ""
+state.isFlinging = state.isFlinging or false
+
+local selectedTargetIndex = 0
+local activeFlingThread = nil
+
+local function getCandidatePlayers()
+	local list = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer then
+			table.insert(list, plr)
+		end
+	end
+	table.sort(list, function(a, b)
+		return string.lower(a.Name) < string.lower(b.Name)
+	end)
+	return list
+end
+
+local function findPlayerByQuery(queryText)
+	if not queryText or queryText == "" then
+		return nil
+	end
+	local q = string.lower(queryText)
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer then
+			if string.lower(plr.Name) == q or string.lower(plr.DisplayName) == q then
+				return plr
+			end
+		end
+	end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer then
+			if string.find(string.lower(plr.Name), q, 1, true) or string.find(string.lower(plr.DisplayName), q, 1, true) then
+				return plr
+			end
+		end
+	end
+	return nil
+end
+
+local function findRolePlayer(desiredRole)
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer then
+			local role = detectRoleInContainer(plr.Character) or detectRoleInContainer(plr:FindFirstChildOfClass("Backpack"))
+			if role == desiredRole then
+				return plr
+			end
+		end
+	end
+	return nil
+end
+
+local function stopFlingRoutine()
+	state.isFlinging = false
+	if activeFlingThread then
+		pcall(function() task.cancel(activeFlingThread) end)
+		activeFlingThread = nil
+	end
+	local char = LocalPlayer.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if hrp then
+		pcall(function()
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.AssemblyAngularVelocity = Vector3.zero
+		end)
+	end
+end
+
+local function runFlingStep(targetPlr)
+	local myChar = LocalPlayer.Character
+	local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
+	local targetChar = targetPlr and targetPlr.Character
+	local targetHrp = targetChar and targetChar:FindFirstChild("HumanoidRootPart")
+	if not (myHrp and targetHrp) then
+		return
+	end
+
+	local fwdOffset = tonumber(state.flingForwardOffset) or 3.0
+	local yOffset = tonumber(state.flingYOffset) or 0
+	local yVelFactor = tonumber(state.flingYVelocityFactor) or 0.15
+
+	pcall(function()
+		local goalCFrame = targetHrp.CFrame * CFrame.new(0, yOffset, -fwdOffset)
+		myHrp.CFrame = goalCFrame
+		myHrp.AssemblyAngularVelocity = Vector3.new(0, 5000, 0)
+		myHrp.AssemblyLinearVelocity = (targetHrp.AssemblyLinearVelocity * yVelFactor) + Vector3.new(0, 85, 0)
+	end)
+end
+
+local function startFlingTarget(targetPlr)
+	stopFlingRoutine()
+	if not targetPlr then
+		return false
+	end
+
+	state.targetUsername = targetPlr.Name
+	state.isFlinging = true
+
+	activeFlingThread = task.spawn(function()
+		local deadline = os.clock() + 4.0
+		while state.isFlinging and os.clock() < deadline do
+			if not targetPlr.Parent or not targetPlr.Character then
+				break
+			end
+			runFlingStep(targetPlr)
+			RunService.Heartbeat:Wait()
+		end
+		stopFlingRoutine()
+	end)
+
+	return true
+end
+
+-- Target Player Selector Card
+local SelectorCard = Instance.new("Frame")
+SelectorCard.Name = "TargetPlayerSelector"
+SelectorCard.Size = UDim2.new(1, 0, 0, 44)
+SelectorCard.LayoutOrder = 7
+SelectorCard.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+SelectorCard.BackgroundTransparency = 0.16
+SelectorCard.BorderSizePixel = 0
+SelectorCard.ZIndex = 5
+SelectorCard.Parent = combatPage
+
+local SelectorCorner = Instance.new("UICorner")
+SelectorCorner.CornerRadius = UDim.new(0, 8)
+SelectorCorner.Parent = SelectorCard
+
+local SelectorStroke = Instance.new("UIStroke")
+SelectorStroke.Color = Color3.fromRGB(255, 255, 255)
+SelectorStroke.Transparency = 0.84
+SelectorStroke.Thickness = 1
+SelectorStroke.Parent = SelectorCard
+
+local TargetInput = Instance.new("TextBox")
+TargetInput.Name = "TargetUsernameInput"
+TargetInput.Size = UDim2.new(1, -152, 0, 26)
+TargetInput.Position = UDim2.fromOffset(10, 9)
+TargetInput.BackgroundColor3 = Color3.fromRGB(12, 12, 15)
+TargetInput.BorderSizePixel = 0
+TargetInput.PlaceholderText = "Target username or display..."
+TargetInput.PlaceholderColor3 = Color3.fromRGB(130, 130, 138)
+TargetInput.Text = tostring(state.targetUsername or "")
+TargetInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+TargetInput.TextSize = 11
+TargetInput.Font = Enum.Font.GothamMedium
+TargetInput.TextXAlignment = Enum.TextXAlignment.Left
+TargetInput.ClearTextOnFocus = false
+TargetInput.ZIndex = 6
+TargetInput.Parent = SelectorCard
+
+local TargetInputCorner = Instance.new("UICorner")
+TargetInputCorner.CornerRadius = UDim.new(0, 6)
+TargetInputCorner.Parent = TargetInput
+
+local TargetInputPad = Instance.new("UIPadding")
+TargetInputPad.PaddingLeft = UDim.new(0, 8)
+TargetInputPad.PaddingRight = UDim.new(0, 8)
+TargetInputPad.Parent = TargetInput
+
+local CycleBtn = Instance.new("TextButton")
+CycleBtn.Name = "CycleTargetBtn"
+CycleBtn.Size = UDim2.fromOffset(62, 26)
+CycleBtn.Position = UDim2.new(1, -136, 0.5, -13)
+CycleBtn.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+CycleBtn.BorderSizePixel = 0
+CycleBtn.Text = "NEXT"
+CycleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CycleBtn.TextSize = 10
+CycleBtn.Font = Enum.Font.GothamBold
+CycleBtn.ZIndex = 6
+CycleBtn.Parent = SelectorCard
+
+local CycleCorner = Instance.new("UICorner")
+CycleCorner.CornerRadius = UDim.new(0, 6)
+CycleCorner.Parent = CycleBtn
+
+local PickMurdBtn = Instance.new("TextButton")
+PickMurdBtn.Name = "PickMurdBtn"
+PickMurdBtn.Size = UDim2.fromOffset(58, 26)
+PickMurdBtn.Position = UDim2.new(1, -68, 0.5, -13)
+PickMurdBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+PickMurdBtn.BorderSizePixel = 0
+PickMurdBtn.Text = "MURD"
+PickMurdBtn.TextColor3 = Color3.fromRGB(10, 10, 12)
+PickMurdBtn.TextSize = 10
+PickMurdBtn.Font = Enum.Font.GothamBold
+PickMurdBtn.ZIndex = 6
+PickMurdBtn.Parent = SelectorCard
+
+local PickMurdCorner = Instance.new("UICorner")
+PickMurdCorner.CornerRadius = UDim.new(0, 6)
+PickMurdCorner.Parent = PickMurdBtn
+
+local function setSelectedPlayer(plr)
+	if plr then
+		state.targetUsername = plr.Name
+		TargetInput.Text = plr.Name
+	end
+end
+
+TargetInput.FocusLost:Connect(function()
+	local matched = findPlayerByQuery(TargetInput.Text)
+	if matched then
+		setSelectedPlayer(matched)
+	else
+		state.targetUsername = TargetInput.Text
+	end
+end)
+
+CycleBtn.MouseButton1Click:Connect(function()
+	local candidates = getCandidatePlayers()
+	if #candidates == 0 then
+		TargetInput.Text = ""
+		state.targetUsername = ""
+		return
+	end
+	selectedTargetIndex = (selectedTargetIndex % #candidates) + 1
+	setSelectedPlayer(candidates[selectedTargetIndex])
+end)
+
+PickMurdBtn.MouseButton1Click:Connect(function()
+	local murdPlr = findRolePlayer("Murderer")
+	if murdPlr then
+		setSelectedPlayer(murdPlr)
+	end
+end)
+
+table.insert(searchableRows, {
+	tab = "Main / Combat",
+	frame = SelectorCard,
+	haystack = "target player selector username cycle murderer fling",
+})
+
+-- Fling Trigger Row
+local FlingRow = Instance.new("Frame")
+FlingRow.Name = "FlingTriggerControls"
+FlingRow.Size = UDim2.new(1, 0, 0, 42)
+FlingRow.LayoutOrder = 8
+FlingRow.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+FlingRow.BackgroundTransparency = 0.16
+FlingRow.BorderSizePixel = 0
+FlingRow.ZIndex = 5
+FlingRow.Parent = combatPage
+
+local FlingCorner = Instance.new("UICorner")
+FlingCorner.CornerRadius = UDim.new(0, 8)
+FlingCorner.Parent = FlingRow
+
+local FlingStroke = Instance.new("UIStroke")
+FlingStroke.Color = Color3.fromRGB(255, 255, 255)
+FlingStroke.Transparency = 0.84
+FlingStroke.Thickness = 1
+FlingStroke.Parent = FlingRow
+
+local FlingLabel = Instance.new("TextLabel")
+FlingLabel.Size = UDim2.new(1, -242, 1, 0)
+FlingLabel.Position = UDim2.fromOffset(12, 0)
+FlingLabel.BackgroundTransparency = 1
+FlingLabel.Text = "Fling Actions"
+FlingLabel.TextColor3 = Color3.fromRGB(240, 240, 245)
+FlingLabel.TextSize = 12
+FlingLabel.Font = Enum.Font.GothamMedium
+FlingLabel.TextXAlignment = Enum.TextXAlignment.Left
+FlingLabel.ZIndex = 6
+FlingLabel.Parent = FlingRow
+
+local FlingTargetBtn = Instance.new("TextButton")
+FlingTargetBtn.Name = "FlingTargetBtn"
+FlingTargetBtn.Size = UDim2.fromOffset(74, 24)
+FlingTargetBtn.Position = UDim2.new(1, -228, 0.5, -12)
+FlingTargetBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+FlingTargetBtn.BorderSizePixel = 0
+FlingTargetBtn.Text = "FLING"
+FlingTargetBtn.TextColor3 = Color3.fromRGB(10, 10, 12)
+FlingTargetBtn.TextSize = 10
+FlingTargetBtn.Font = Enum.Font.GothamBold
+FlingTargetBtn.ZIndex = 6
+FlingTargetBtn.Parent = FlingRow
+
+local FlingTargetCorner = Instance.new("UICorner")
+FlingTargetCorner.CornerRadius = UDim.new(0, 6)
+FlingTargetCorner.Parent = FlingTargetBtn
+
+local FlingMurdBtn = Instance.new("TextButton")
+FlingMurdBtn.Name = "FlingMurdBtn"
+FlingMurdBtn.Size = UDim2.fromOffset(72, 24)
+FlingMurdBtn.Position = UDim2.new(1, -148, 0.5, -12)
+FlingMurdBtn.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+FlingMurdBtn.BorderSizePixel = 0
+FlingMurdBtn.Text = "MURD"
+FlingMurdBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+FlingMurdBtn.TextSize = 10
+FlingMurdBtn.Font = Enum.Font.GothamBold
+FlingMurdBtn.ZIndex = 6
+FlingMurdBtn.Parent = FlingRow
+
+local FlingMurdCorner = Instance.new("UICorner")
+FlingMurdCorner.CornerRadius = UDim.new(0, 6)
+FlingMurdCorner.Parent = FlingMurdBtn
+
+local FlingSheriffBtn = Instance.new("TextButton")
+FlingSheriffBtn.Name = "FlingSheriffBtn"
+FlingSheriffBtn.Size = UDim2.fromOffset(62, 24)
+FlingSheriffBtn.Position = UDim2.new(1, -70, 0.5, -12)
+FlingSheriffBtn.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+FlingSheriffBtn.BorderSizePixel = 0
+FlingSheriffBtn.Text = "SHERIFF"
+FlingSheriffBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+FlingSheriffBtn.TextSize = 10
+FlingSheriffBtn.Font = Enum.Font.GothamBold
+FlingSheriffBtn.ZIndex = 6
+FlingSheriffBtn.Parent = FlingRow
+
+local FlingSheriffCorner = Instance.new("UICorner")
+FlingSheriffCorner.CornerRadius = UDim.new(0, 6)
+FlingSheriffCorner.Parent = FlingSheriffBtn
+
+FlingTargetBtn.MouseButton1Click:Connect(function()
+	if state.isFlinging then
+		stopFlingRoutine()
+		FlingTargetBtn.Text = "FLING"
+		return
+	end
+	local targetPlr = findPlayerByQuery(TargetInput.Text) or findPlayerByQuery(state.targetUsername)
+	if startFlingTarget(targetPlr) then
+		FlingTargetBtn.Text = "STOP"
+		task.delay(4.0, function()
+			if not state.isFlinging and FlingTargetBtn and FlingTargetBtn.Parent then
+				FlingTargetBtn.Text = "FLING"
+			end
+		end)
+	end
+end)
+
+FlingMurdBtn.MouseButton1Click:Connect(function()
+	local murdPlr = findRolePlayer("Murderer")
+	if murdPlr then
+		setSelectedPlayer(murdPlr)
+		startFlingTarget(murdPlr)
+	end
+end)
+
+FlingSheriffBtn.MouseButton1Click:Connect(function()
+	local sheriffPlr = findRolePlayer("Sheriff")
+	if sheriffPlr then
+		setSelectedPlayer(sheriffPlr)
+		startFlingTarget(sheriffPlr)
+	end
+end)
+
+table.insert(searchableRows, {
+	tab = "Main / Combat",
+	frame = FlingRow,
+	haystack = "fling trigger target murderer sheriff action",
+})
+
+-- Populate Autofarm
+addToggleRow(autofarmPage, "Autofarm", "Coin / EXP Autofarm", "autofarmEnabled", 1)
+addNumberRow(autofarmPage, "Autofarm", "Autofarm Speed", "autofarmTweenSpeed", 2, 10, 60, 2)
+addToggleRow(autofarmPage, "Autofarm", "Auto Take Gun", "autoTakeGun", 3)
+addToggleRow(autofarmPage, "Autofarm", "Avoid Murderer", "avoidMurderer", 4)
+addNumberRow(autofarmPage, "Autofarm", "Avoid Distance", "avoidDistance", 5, 10, 100, 5)
+addToggleRow(autofarmPage, "Autofarm", "Auto Vote Map", "autoVoteRunning", 6)
+addToggleRow(autofarmPage, "Autofarm", "Auto Open Crates", "autoOpenCratesEnabled", 7)
+
+-- Populate Movement
+addToggleRow(movementPage, "Movement", "Custom Speed", "speedEnabled", 1)
+addNumberRow(movementPage, "Movement", "Speed Value", "speedValue", 2, 16, 120, 2)
+addToggleRow(movementPage, "Movement", "Custom JumpPower", "jumpPowerEnabled", 3)
+addNumberRow(movementPage, "Movement", "JumpPower Value", "jumpPowerValue", 5, 50, 200, 4)
+addToggleRow(movementPage, "Movement", "Bhop", "bhopEnabled", 5)
+addToggleRow(movementPage, "Movement", "Auto Bhop", "autoBhop", 6)
+addToggleRow(movementPage, "Movement", "Flight", "flightEnabled", 7)
+addNumberRow(movementPage, "Movement", "Flight Speed", "flightSpeed", 5, 10, 150, 8)
+addToggleRow(movementPage, "Movement", "Anti-Fling", "antiFlingEnabled", 9)
+addToggleRow(movementPage, "Movement", "Spinbot", "spinbotEnabled", 10)
+
+-- Populate ESP / Visuals
+addToggleRow(espPage, "ESP / Visuals", "Master ESP", "espEnabled", 1)
+addToggleRow(espPage, "ESP / Visuals", "Chams / Highlights", "chamsEnabled", 2)
+addToggleRow(espPage, "ESP / Visuals", "Box ESP", "boxEspEnabled", 3)
+addToggleRow(espPage, "ESP / Visuals", "Name ESP", "nameEspEnabled", 4)
+addToggleRow(espPage, "ESP / Visuals", "Role ESP (Murd / Sheriff)", "roleEspEnabled", 5)
+addToggleRow(espPage, "ESP / Visuals", "Gun Drop ESP", "gunEspEnabled", 6)
+addToggleRow(espPage, "ESP / Visuals", "Skeleton ESP", "skeletonEspEnabled", 7)
+addToggleRow(espPage, "ESP / Visuals", "Trading Value Overlay", "valueCalculatorEnabled", 8)
+
+-- Tab Click & Filter Wiring
+for tabName, entry in pairs(tabButtons) do
+	entry.button.MouseButton1Click:Connect(function()
+		selectTab(tabName)
+	end)
+end
+
+local function applyFilter()
+	local q = string.lower(string.match(FilterBox.Text, "^%s*(.-)%s*$") or "")
+	for _, item in ipairs(searchableRows) do
+		item.frame.Visible = (q == "") or (string.find(item.haystack, q, 1, true) ~= nil)
+	end
+end
+
+FilterBox:GetPropertyChangedSignal("Text"):Connect(applyFilter)
+selectTab(Config.DefaultTab)
+
+-- Draggable Helper (Touch + Mouse)
+local function makeDraggable(targetFrame, onTap)
+	local dragging = false
+	local activeInput = nil
+	local dragStart = nil
+	local startPos = nil
+	local movedDistance = 0
+	local TAP_THRESHOLD = 6
+
+	targetFrame.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			if not dragging then
+				dragging = true
+				activeInput = input
+				dragStart = input.Position
+				startPos = targetFrame.Position
+				movedDistance = 0
+			end
+		end
+	end)
+
+	targetFrame.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
+			activeInput = input
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and input == activeInput and dragStart and startPos then
+			local delta = input.Position - dragStart
+			movedDistance = math.max(movedDistance, delta.Magnitude)
+			targetFrame.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if dragging and input == activeInput then
+			local wasTap = movedDistance <= TAP_THRESHOLD
+			dragging = false
+			activeInput = nil
+			if wasTap and typeof(onTap) == "function" then
+				onTap()
+			end
+		end
+	end)
+end
+
+local FloatingToggle = Instance.new("ImageButton")
+FloatingToggle.Name = "FloatingToggle"
+FloatingToggle.Size = UDim2.fromOffset(54, 54)
+FloatingToggle.Position = UDim2.new(0, 20, 0.5, -27)
+FloatingToggle.BackgroundColor3 = Color3.fromRGB(14, 14, 17)
+FloatingToggle.BorderSizePixel = 0
+FloatingToggle.Image = Config.LogoUrl
+FloatingToggle.ScaleType = Enum.ScaleType.Crop
+FloatingToggle.AutoButtonColor = false
+FloatingToggle.Active = true
+FloatingToggle.ZIndex = 20
+FloatingToggle.Parent = ScreenGui
+
+local ToggleCorner = Instance.new("UICorner")
+ToggleCorner.CornerRadius = UDim.new(0, 14)
+ToggleCorner.Parent = FloatingToggle
+
+local ToggleStroke = Instance.new("UIStroke")
+ToggleStroke.Color = Color3.fromRGB(255, 255, 255)
+ToggleStroke.Transparency = 0.2
+ToggleStroke.Thickness = 1.5
+ToggleStroke.Parent = FloatingToggle
+
+local function setHubVisible(visible)
+	MainFrame.Visible = visible
+	local targetTransp = visible and 0.2 or 0.75
+	TweenService:Create(ToggleStroke, TweenInfo.new(0.18), { Transparency = targetTransp }):Play()
+end
+
+CloseButton.MouseButton1Click:Connect(function()
+	setHubVisible(false)
+end)
+
+makeDraggable(MainFrame, nil)
+makeDraggable(FloatingToggle, function()
+	setHubVisible(not MainFrame.Visible)
+end)
+
+trackUiConn(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if not gameProcessed and input.KeyCode == Enum.KeyCode.RightShift then
+		setHubVisible(not MainFrame.Visible)
+	end
+end))
+
+if typeof(registerCleanupHook) == "function" then
+	registerCleanupHook(function()
+		stopFlingRoutine()
+		for _, conn in ipairs(uiConnections) do
+			pcall(function() conn:Disconnect() end)
+		end
+		table.clear(uiConnections)
+		if ScreenGui and ScreenGui.Parent then
+			ScreenGui:Destroy()
+		end
+	end)
+end
