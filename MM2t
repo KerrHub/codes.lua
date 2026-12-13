@@ -339,7 +339,7 @@ do
 
 	local tbl2 = {
 		Title = "KERR HUB",
-		Icon = "rbxassetid://103877612231883",
+		Icon = "rbxassetid://114785184575375",
 		Author = "Murder Mystery 2",
 		Folder = "FVLV2",
 		Background = "rbxassetid://114769462880862",
@@ -14550,5 +14550,5 @@ list2.notifyNow({
 	Title = "KERR HUB",
 	Content = "Loaded. G toggles the window.",
 	Duration = 10,
-	Icon = "rbxassetid://103877612231883",
+	Icon = "rbxassetid://114785184575375",
 })
