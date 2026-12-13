@@ -365,7 +365,7 @@ do
 	obj3 = createWindow(value1, tbl2)
 end
 
-obj3:Tag({ Title = "@https://discord.gg/QxRKp9wNeE", Icon = "discord", Color = Color3.fromHex("#ffffff"), Radius = 6 })
+obj3:Tag({ Title = "@KERRHUB", Icon = "youtube", Color = Color3.fromHex("#ffffff"), Radius = 6 })
 
 obj3:Tag({ Title = "Mobile & PC", Icon = "smartphone", Color = Color3.fromHex("#ffffff"), Radius = 6 })
 
