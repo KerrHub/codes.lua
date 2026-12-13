@@ -458,7 +458,7 @@ end
 
 function u867.load(u871, u870, u872)
     local function r4()
-        if not isfile("Allusive/" .. u870 .. ".json") then
+        if not isfile("Kerrhub/" .. u870 .. ".json") then
             u871:save(u870, u872)
             return
         end
