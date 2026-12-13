@@ -196,12 +196,14 @@ OpenBtn.MouseButton1Click:Connect(function()
 	MainFrame.Visible = not MainFrame.Visible
 end)
 
-UserInputService.InputBegan:Connect(function(input, gpe)
-	if not gpe and input.KeyCode == Enum.KeyCode.RightShift then
+local toggleBindKey = Enum.KeyCode.RightShift
+
+trackConn(UserInputService.InputBegan:Connect(function(input, gpe)
+	if not gpe and input.KeyCode == toggleBindKey then
 		PlayClickSound(1.04)
 		MainFrame.Visible = not MainFrame.Visible
 	end
-end)
+end))
 
 local function MakeDraggable(dragHandle, targetFrame)
 	local dragging, dragInput, dragStart, startPos
@@ -798,6 +800,55 @@ local function AddSectionHeader(parent, text)
 	Header.Parent = parent
 end
 
+local function AddLabelRow(parent, text)
+	local Lbl = Instance.new("TextLabel")
+	Lbl.Size = UDim2.new(1, -6, 0, 22)
+	Lbl.Position = UDim2.new(0, 10, 0, 0)
+	Lbl.BackgroundTransparency = 1
+	Lbl.Text = text
+	Lbl.Font = Enum.Font.GothamMedium
+	Lbl.TextSize = 11
+	Lbl.TextColor3 = Theme.TextSecondary
+	Lbl.TextXAlignment = Enum.TextXAlignment.Left
+	Lbl.ZIndex = 3
+	Lbl.Parent = parent
+	return Lbl
+end
+
+local function AddButtonRow(parent, text, callback)
+	local Row = Instance.new("Frame")
+	Row.Size = UDim2.new(1, -6, 0, 28)
+	Row.BackgroundTransparency = 1
+	Row.ZIndex = 3
+	Row.Parent = parent
+
+	local Btn = Instance.new("TextButton")
+	Btn.Size = UDim2.new(1, -10, 0, 24)
+	Btn.Position = UDim2.new(0, 10, 0.5, -12)
+	Btn.BackgroundColor3 = Theme.ElementBg
+	Btn.Text = text
+	Btn.Font = Enum.Font.GothamMedium
+	Btn.TextSize = 11
+	Btn.TextColor3 = Theme.TextPrimary
+	Btn.AutoButtonColor = false
+	Btn.ZIndex = 3
+	Btn.Parent = Row
+
+	Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 5)
+	local Stroke = Instance.new("UIStroke", Btn)
+	Stroke.Color = Theme.Border
+	Stroke.Thickness = 1
+
+	Btn.MouseButton1Click:Connect(function()
+		PlayClickSound(1.02)
+		if callback then
+			callback()
+		end
+	end)
+
+	return Btn
+end
+
 local function AddToggle(parent, text, default, callback)
 	local State = default or false
 
@@ -873,66 +924,6 @@ local function AddToggle(parent, text, default, callback)
 	return {
 		Set = function(val) SetState(val, false) end,
 		Get = function() return State end,
-	}
-end
-
-local function AddButton(parent, text, callback)
-	local Row = Instance.new("Frame")
-	Row.Size = UDim2.new(1, -6, 0, 28)
-	Row.BackgroundTransparency = 1
-	Row.ZIndex = 3
-	Row.Parent = parent
-
-	local Btn = Instance.new("TextButton")
-	Btn.Size = UDim2.new(1, 0, 0, 24)
-	Btn.Position = UDim2.new(0, 0, 0.5, -12)
-	Btn.BackgroundColor3 = Theme.ElementBg
-	Btn.Text = text
-	Btn.Font = Enum.Font.GothamMedium
-	Btn.TextSize = 11
-	Btn.TextColor3 = Theme.TextPrimary
-	Btn.AutoButtonColor = false
-	Btn.ZIndex = 3
-	Btn.Parent = Row
-
-	Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 5)
-	local Stroke = Instance.new("UIStroke", Btn)
-	Stroke.Color = Theme.Border
-	Stroke.Thickness = 1
-
-	Btn.MouseButton1Click:Connect(function()
-		PlayClickSound(1.03)
-		if callback then
-			callback()
-		end
-	end)
-
-	return Btn
-end
-
-local function AddLabelRow(parent, text)
-	local Row = Instance.new("Frame")
-	Row.Size = UDim2.new(1, -6, 0, 24)
-	Row.BackgroundTransparency = 1
-	Row.ZIndex = 3
-	Row.Parent = parent
-
-	local Label = Instance.new("TextLabel")
-	Label.Size = UDim2.new(1, -10, 1, 0)
-	Label.Position = UDim2.new(0, 10, 0, 0)
-	Label.BackgroundTransparency = 1
-	Label.Text = text
-	Label.Font = Enum.Font.GothamMedium
-	Label.TextSize = 12
-	Label.TextColor3 = Theme.TextSecondary
-	Label.TextXAlignment = Enum.TextXAlignment.Left
-	Label.ZIndex = 3
-	Label.Parent = Row
-
-	return {
-		SetText = function(newText)
-			Label.Text = tostring(newText)
-		end,
 	}
 end
 
@@ -1219,6 +1210,330 @@ local function AddDropdown(parent, labelText, options, defaultOption, callback)
 end
 
 -- ==========================================
+-- COMBAT MODULE (AUTO PARRY, GOD MODE, HITBOX EXPANDER, AIM ASSIST)
+-- ==========================================
+local CombatFlags = {
+	AP_Enabled = false,
+	AP_Chance = 100,
+	AP_Radius = 0,
+	AP_Notify = false,
+	GM_Enabled = false,
+	GM_Radius = 0,
+	HB_Enabled = false,
+	HB_Size = 10,
+	HB_Transparency = 0.7,
+	HB_TeamCheck = true,
+	AA_Enabled = false,
+	AA_FOV = 160,
+	AA_Smoothness = 0.35,
+	AA_TeamCheck = true,
+}
+
+local sessionStats = { parried = 0, blocked = 0, missed = 0 }
+local parryActiveFlag = false
+local aimAssistHolding = false
+local modifiedHitboxes = {}
+local CharacterController = nil
+
+pcall(function()
+	local controllers = ReplicatedStorage:FindFirstChild("Controllers")
+	local charCtrlModule = controllers and controllers:FindFirstChild("CharacterController")
+	if charCtrlModule then
+		CharacterController = require(charCtrlModule)
+	end
+end)
+
+local function getLocalCharacterHandler()
+	if not CharacterController or type(CharacterController.GetLocalCharacterHandler) ~= "function" then
+		return nil
+	end
+	local ok, result = pcall(CharacterController.GetLocalCharacterHandler, CharacterController)
+	if ok and type(result) == "table" and result.ActionManager then
+		return result
+	end
+	return nil
+end
+
+local function getCharacterRoot(character)
+	if not character then
+		return nil
+	end
+	return character:FindFirstChild("HumanoidRootPart")
+		or character:FindFirstChild("Torso")
+		or character:FindFirstChild("UpperTorso")
+end
+
+local function isSameTeamAsLocal(player)
+	if not player or player == LocalPlayer then
+		return false
+	end
+	return LocalPlayer.Team ~= nil and player.Team ~= nil and LocalPlayer.Team == player.Team
+end
+
+local function isImpactWithinRadius(impactData, maxRadius)
+	if not maxRadius or maxRadius <= 0 then
+		return true
+	end
+	local myChar = LocalPlayer.Character
+	local myRoot = getCharacterRoot(myChar)
+	if not myRoot then
+		return true
+	end
+
+	local sourcePos = nil
+	if typeof(impactData) == "Vector3" then
+		sourcePos = impactData
+	elseif type(impactData) == "table" then
+		if typeof(impactData.position) == "Vector3" then
+			sourcePos = impactData.position
+		elseif typeof(impactData.origin) == "Vector3" then
+			sourcePos = impactData.origin
+		elseif typeof(impactData.attackerRoot) == "Instance" and impactData.attackerRoot:IsA("BasePart") then
+			sourcePos = impactData.attackerRoot.Position
+		elseif typeof(impactData.attacker) == "Instance" then
+			local root = getCharacterRoot(impactData.attacker)
+			if root then
+				sourcePos = root.Position
+			end
+		end
+	end
+
+	if not sourcePos then
+		return true
+	end
+	return (myRoot.Position - sourcePos).Magnitude <= maxRadius
+end
+
+local function resolveParryImpact(impactId)
+	local handler = getLocalCharacterHandler()
+	if not handler or handler.IsParrying == true then
+		return
+	end
+
+	local actionManager = handler.ActionManager
+	local prevParrying = handler.IsParrying
+	handler.IsParrying = true
+	parryActiveFlag = true
+
+	task.spawn(function()
+		local deadline = os.clock() + 0.6
+		while not scriptUnloaded do
+			RunService.Heartbeat:Wait()
+			local stillPending = actionManager
+				and actionManager.UnresolvedImpacts
+				and actionManager.UnresolvedImpacts[impactId] ~= nil
+			if (not stillPending) or os.clock() > deadline then
+				break
+			end
+		end
+
+		local currentHandler = getLocalCharacterHandler()
+		if currentHandler == handler and currentHandler.IsParrying == true then
+			currentHandler.IsParrying = prevParrying
+		end
+		parryActiveFlag = false
+	end)
+end
+
+local function resolveDodgeImpact(impactId)
+	local handler = getLocalCharacterHandler()
+	if not handler then
+		return
+	end
+
+	local actionManager = handler.ActionManager
+	local prevDodging = handler.IsDodging
+	handler.IsDodging = true
+
+	task.spawn(function()
+		local deadline = os.clock() + 0.6
+		while not scriptUnloaded do
+			RunService.Heartbeat:Wait()
+			local stillPending = actionManager
+				and actionManager.UnresolvedImpacts
+				and actionManager.UnresolvedImpacts[impactId] ~= nil
+			if (not stillPending) or os.clock() > deadline then
+				break
+			end
+		end
+
+		local currentHandler = getLocalCharacterHandler()
+		if currentHandler == handler and currentHandler.IsDodging == true then
+			currentHandler.IsDodging = prevDodging
+		end
+	end)
+end
+
+local function restoreHitboxes()
+	for part, original in pairs(modifiedHitboxes) do
+		if part and part.Parent then
+			pcall(function()
+				part.Size = original.Size
+				part.Transparency = original.Transparency
+				part.CanCollide = original.CanCollide
+				part.Massless = original.Massless
+			end)
+		end
+		modifiedHitboxes[part] = nil
+	end
+end
+
+local function updateHitboxes()
+	if scriptUnloaded or not CombatFlags.HB_Enabled then
+		restoreHitboxes()
+		return
+	end
+
+	local targetSize = CombatFlags.HB_Size
+	local targetTransparency = CombatFlags.HB_Transparency
+	local checkTeam = CombatFlags.HB_TeamCheck
+
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player ~= LocalPlayer and player.Character then
+			local sameTeam = checkTeam and isSameTeamAsLocal(player)
+			local root = player.Character:FindFirstChild("HumanoidRootPart")
+			local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+
+			if root and root:IsA("BasePart") then
+				if sameTeam or not humanoid or humanoid.Health <= 0 then
+					if modifiedHitboxes[root] then
+						local orig = modifiedHitboxes[root]
+						pcall(function()
+							root.Size = orig.Size
+							root.Transparency = orig.Transparency
+							root.CanCollide = orig.CanCollide
+							root.Massless = orig.Massless
+						end)
+						modifiedHitboxes[root] = nil
+					end
+				else
+					if not modifiedHitboxes[root] then
+						modifiedHitboxes[root] = {
+							Size = root.Size,
+							Transparency = root.Transparency,
+							CanCollide = root.CanCollide,
+							Massless = root.Massless,
+						}
+					end
+					pcall(function()
+						root.Size = Vector3.new(targetSize, targetSize, targetSize)
+						root.Transparency = targetTransparency
+						root.CanCollide = false
+						root.Massless = true
+					end)
+				end
+			end
+		end
+	end
+
+	for part, orig in pairs(modifiedHitboxes) do
+		if not part or not part.Parent or not part.Parent:FindFirstChildOfClass("Humanoid") then
+			if part and part.Parent then
+				pcall(function()
+					part.Size = orig.Size
+					part.Transparency = orig.Transparency
+					part.CanCollide = orig.CanCollide
+					part.Massless = orig.Massless
+				end)
+			end
+			modifiedHitboxes[part] = nil
+		end
+	end
+end
+
+local function getClosestTargetInFOV(fovRadius, checkTeam)
+	local currentCam = workspace.CurrentCamera
+	if not currentCam then
+		return nil
+	end
+
+	local mousePos = UserInputService:GetMouseLocation()
+	local closestPart = nil
+	local shortestScreenDist = fovRadius
+
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player ~= LocalPlayer and player.Character then
+			if checkTeam and isSameTeamAsLocal(player) then
+				continue
+			end
+
+			local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+			local aimPart = player.Character:FindFirstChild("Head") or player.Character:FindFirstChild("HumanoidRootPart")
+
+			if humanoid and humanoid.Health > 0 and aimPart and aimPart:IsA("BasePart") then
+				local screenPoint, onScreen = currentCam:WorldToViewportPoint(aimPart.Position)
+				if onScreen and screenPoint.Z > 0 then
+					local screenVec = Vector2.new(screenPoint.X, screenPoint.Y)
+					local dist = (screenVec - mousePos).Magnitude
+					if dist <= shortestScreenDist then
+						shortestScreenDist = dist
+						closestPart = aimPart
+					end
+				end
+			end
+		end
+	end
+
+	return closestPart
+end
+
+-- Hook RegisterImpact remote safely if present in the place
+do
+	local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
+	local charFolder = remotesFolder and remotesFolder:FindFirstChild("PlayerCharacter")
+	local updateFolder = charFolder and charFolder:FindFirstChild("Update")
+	local registerImpact = updateFolder and updateFolder:FindFirstChild("RegisterImpact")
+
+	if registerImpact and registerImpact:IsA("RemoteEvent") then
+		trackConn(registerImpact.OnClientEvent:Connect(function(impactId, impactData)
+			if scriptUnloaded then
+				return
+			end
+			if type(impactId) ~= "number" and type(impactId) ~= "string" then
+				return
+			end
+
+			if CombatFlags.AP_Enabled then
+				if (type(impactData) ~= "table" or impactData.sourceModule ~= nil)
+					and isImpactWithinRadius(impactData, CombatFlags.AP_Radius)
+				then
+					local roll = math.random() * 100
+					if CombatFlags.AP_Chance < roll then
+						sessionStats.missed += 1
+					else
+						sessionStats.parried += 1
+						resolveParryImpact(impactId)
+					end
+				end
+			end
+
+			if CombatFlags.GM_Enabled and isImpactWithinRadius(impactData, CombatFlags.GM_Radius) then
+				resolveDodgeImpact(impactId)
+			end
+		end))
+	end
+end
+
+trackConn(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if not gameProcessed and input.UserInputType == Enum.UserInputType.MouseButton2 then
+		aimAssistHolding = true
+	end
+end))
+
+trackConn(UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton2 then
+		aimAssistHolding = false
+	end
+end))
+
+trackConn(RunService.Heartbeat:Connect(function()
+	if scriptUnloaded then
+		return
+	end
+	updateHitboxes()
+end))
+
+-- ==========================================
 -- SKY CHANGER PRESETS & WORLD LIGHTING HELPERS
 -- ==========================================
 local WorldPresets = {
@@ -1437,120 +1752,6 @@ local function createVisualsModule()
 end
 
 -- ==========================================
--- COMBAT MODULE (AUTO PARRY)
--- ==========================================
-local combatState = {
-	AutoParryEnabled = false,
-	ParryChance = 100,
-	ParryNotify = false,
-	ParriedCount = 0,
-	MissedCount = 0,
-}
-
-local parryActive = false
-local activeParryToken = 0
-local CharacterController = nil
-
-pcall(function()
-	local controllers = ReplicatedStorage:FindFirstChild("Controllers")
-	local charCtrl = controllers and controllers:FindFirstChild("CharacterController")
-	if charCtrl and (charCtrl:IsA("ModuleScript")) then
-		CharacterController = require(charCtrl)
-	end
-end)
-
-local function getCharacterHandler()
-	if not CharacterController or type(CharacterController.GetLocalCharacterHandler) ~= "function" then
-		return nil
-	end
-	local ok, result = pcall(CharacterController.GetLocalCharacterHandler, CharacterController)
-	if ok and type(result) == "table" and result.ActionManager then
-		return result
-	end
-	return nil
-end
-
-local function triggerAutoParry(impactId)
-	local handler = getCharacterHandler()
-	if not handler or handler.IsParrying == true then
-		return
-	end
-
-	activeParryToken += 1
-	local token = activeParryToken
-
-	local actionManager = handler.ActionManager
-	local previousParrying = handler.IsParrying
-	handler.IsParrying = true
-	parryActive = true
-
-	task.spawn(function()
-		local deadline = os.clock() + 0.6
-
-		while (not scriptUnloaded) and activeParryToken == token do
-			RunService.Heartbeat:Wait()
-
-			local stillUnresolved = actionManager
-				and actionManager.UnresolvedImpacts
-				and actionManager.UnresolvedImpacts[impactId] ~= nil
-
-			if not stillUnresolved or os.clock() > deadline then
-				break
-			end
-		end
-
-		if activeParryToken == token then
-			local currentHandler = getCharacterHandler()
-			if currentHandler == handler and currentHandler.IsParrying == true then
-				currentHandler.IsParrying = previousParrying
-			end
-			parryActive = false
-		end
-	end)
-end
-
-local function resetParryStateOnUnload()
-	activeParryToken += 1
-	local handler = getCharacterHandler()
-	if handler and parryActive then
-		handler.IsParrying = false
-	end
-	parryActive = false
-end
-
-do
-	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-	local playerChar = remotes and remotes:FindFirstChild("PlayerCharacter")
-	local updateFolder = playerChar and playerChar:FindFirstChild("Update")
-	local registerImpact = updateFolder and updateFolder:FindFirstChild("RegisterImpact")
-
-	if registerImpact and registerImpact:IsA("RemoteEvent") then
-		trackConnection(registerImpact.OnClientEvent:Connect(function(impactId, impactMeta)
-			if scriptUnloaded or not combatState.AutoParryEnabled then
-				return
-			end
-			if type(impactId) ~= "number" and type(impactId) ~= "string" then
-				return
-			end
-
-			local validParryMeta = type(impactMeta) ~= "table" or impactMeta.sourceModule ~= nil
-			if not validParryMeta then
-				return
-			end
-
-			local roll = math.random() * 100
-			local chance = tonumber(combatState.ParryChance) or 100
-			if roll <= chance then
-				combatState.ParriedCount += 1
-				triggerAutoParry(impactId)
-			else
-				combatState.MissedCount += 1
-			end
-		end))
-	end
-end
-
--- ==========================================
 -- SIDEBAR TABS: COMBAT (CROSSHAIR), VISUAL (INCOGNITO), SETTING (GEAR-FILL)
 -- ==========================================
 AddCategory("Main")
@@ -1560,39 +1761,70 @@ local VisualPage = AddTab("Visual", "incognito", "Visual")
 AddCategory("Other")
 local SettingPage = AddTab("Setting", "gear-fill", "Setting")
 
--- Initialize Visuals Module
 local Visuals = createVisualsModule()
 
 -- ==========================================
--- COMBAT TAB UI CONTROLS (AUTO PARRY)
+-- COMBAT TAB UI CONTROLS
 -- ==========================================
 local CombatLeft, CombatRight = CreatePageColumns(CombatPage)
 
 AddSectionHeader(CombatLeft, "Auto Parry")
-AddToggle(CombatLeft, "Enable Auto Parry", false, function(v)
-	combatState.AutoParryEnabled = v and true or false
-	if not combatState.AutoParryEnabled then
-		resetParryStateOnUnload()
-	end
+AddToggle(CombatLeft, "Auto Parry", false, function(v)
+	CombatFlags.AP_Enabled = v
 end)
-
 AddSlider(CombatLeft, "Parry Chance", 1, 100, 100, 0, "%", function(v)
-	combatState.ParryChance = v
+	CombatFlags.AP_Chance = v
+end)
+AddSlider(CombatLeft, "Parry Radius", 0, 250, 0, 0, "m", function(v)
+	CombatFlags.AP_Radius = v
 end)
 
-AddToggle(CombatLeft, "Parry Notifications", false, function(v)
-	combatState.ParryNotify = v and true or false
+AddSectionHeader(CombatLeft, "God Mode")
+AddToggle(CombatLeft, "God Mode", false, function(v)
+	CombatFlags.GM_Enabled = v
+end)
+AddSlider(CombatLeft, "Dodge Radius", 0, 250, 0, 0, "m", function(v)
+	CombatFlags.GM_Radius = v
 end)
 
 AddSectionHeader(CombatRight, "Session")
 local ParriedCounterLabel = AddLabelRow(CombatRight, "Parried: 0")
-local MissedCounterLabel = AddLabelRow(CombatRight, "Missed: 0")
+AddButtonRow(CombatRight, "Reset Counter", function()
+	sessionStats.parried = 0
+	sessionStats.blocked = 0
+	sessionStats.missed = 0
+	ParriedCounterLabel.Text = "Parried: 0"
+end)
 
-AddButton(CombatRight, "Reset Counter", function()
-	combatState.ParriedCount = 0
-	combatState.MissedCount = 0
-	ParriedCounterLabel.SetText("Parried: 0")
-	MissedCounterLabel.SetText("Missed: 0")
+AddSectionHeader(CombatRight, "Hitbox Expander")
+AddToggle(CombatRight, "Hitbox Expander", false, function(v)
+	CombatFlags.HB_Enabled = v
+	if not v then
+		restoreHitboxes()
+	end
+end)
+AddSlider(CombatRight, "Hitbox Size", 4, 30, 10, 0, nil, function(v)
+	CombatFlags.HB_Size = v
+end)
+AddSlider(CombatRight, "Hitbox Alpha", 0.1, 0.95, 0.7, 2, nil, function(v)
+	CombatFlags.HB_Transparency = v
+end)
+AddToggle(CombatRight, "HB Team Check", true, function(v)
+	CombatFlags.HB_TeamCheck = v
+end)
+
+AddSectionHeader(CombatRight, "Aim Assist (RMB)")
+AddToggle(CombatRight, "Aim Assist", false, function(v)
+	CombatFlags.AA_Enabled = v
+end)
+AddSlider(CombatRight, "AA FOV", 30, 600, 160, 0, "px", function(v)
+	CombatFlags.AA_FOV = v
+end)
+AddSlider(CombatRight, "AA Smoothness", 0.05, 1, 0.35, 2, nil, function(v)
+	CombatFlags.AA_Smoothness = v
+end)
+AddToggle(CombatRight, "AA Team Check", true, function(v)
+	CombatFlags.AA_TeamCheck = v
 end)
 
 -- ==========================================
@@ -1635,13 +1867,17 @@ AddSlider(SetLeft, "Click Volume", 0, 100, 55, 0, "%", function(val)
 end)
 
 AddSectionHeader(SetRight, "UI & Controls")
-AddKeybind(SetRight, "Bind:", "RightShift")
+AddKeybind(SetRight, "Bind:", "RightShift", function(boundInput)
+	if typeof(boundInput) == "EnumItem" and boundInput.EnumType == Enum.KeyCode then
+		toggleBindKey = boundInput
+	end
+end)
 AddDropdown(SetRight, "Profile", { "Default", "Profile 1", "Profile 2" }, "Default")
 
 -- ==========================================
 -- RENDERSTEPPED LOGIC
 -- ==========================================
-local lastCounterUpdate = 0
+local counterRefreshAccum = 0
 
 trackConn(RunService.RenderStepped:Connect(function(dt)
 	if scriptUnloaded then return end
@@ -1660,17 +1896,32 @@ trackConn(RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
-	lastCounterUpdate += dt
-	if lastCounterUpdate >= 0.25 then
-		lastCounterUpdate = 0
-		ParriedCounterLabel.SetText("Parried: " .. tostring(combatState.ParriedCount))
-		MissedCounterLabel.SetText("Missed: " .. tostring(combatState.MissedCount))
+	counterRefreshAccum += dt
+	if counterRefreshAccum >= 0.25 then
+		counterRefreshAccum = 0
+		ParriedCounterLabel.Text = "Parried: " .. tostring(sessionStats.parried)
+	end
+
+	if CombatFlags.AA_Enabled and aimAssistHolding then
+		local currentCam = workspace.CurrentCamera
+		local targetPart = getClosestTargetInFOV(CombatFlags.AA_FOV, CombatFlags.AA_TeamCheck)
+		if currentCam and targetPart then
+			local desiredCFrame = CFrame.new(currentCam.CFrame.Position, targetPart.Position)
+			local smooth = math.clamp(CombatFlags.AA_Smoothness, 0.05, 1)
+			currentCam.CFrame = currentCam.CFrame:Lerp(desiredCFrame, smooth)
+		end
 	end
 end))
 
 ScreenGui.Destroying:Connect(function()
 	scriptUnloaded = true
-	resetParryStateOnUnload()
+	restoreHitboxes()
+
+	local handler = getLocalCharacterHandler()
+	if handler and parryActiveFlag then
+		handler.IsParrying = nil
+	end
+
 	if ClickSound then
 		pcall(function() ClickSound:Destroy() end)
 		ClickSound = nil
