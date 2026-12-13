@@ -1,10 +1,10 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
@@ -336,7 +336,7 @@ local SubTabLabel = Instance.new("TextLabel")
 SubTabLabel.Size = UDim2.new(0, 140, 1, 0)
 SubTabLabel.Position = UDim2.new(0, 18, 0, 0)
 SubTabLabel.BackgroundTransparency = 1
-SubTabLabel.Text = "Combat"
+SubTabLabel.Text = "Visual"
 SubTabLabel.Font = Enum.Font.GothamMedium
 SubTabLabel.TextSize = 12
 SubTabLabel.TextColor3 = Theme.TextSecondary
@@ -344,6 +344,7 @@ SubTabLabel.TextXAlignment = Enum.TextXAlignment.Left
 SubTabLabel.ZIndex = 3
 SubTabLabel.Parent = TopBar
 
+-- Renders the bi-discord emblem in the top-right Discord copy button
 local function BuildDiscordIcon(parent, color)
 	local holder = Instance.new("Frame")
 	holder.Name = "DiscordIcon"
@@ -542,92 +543,7 @@ local function CreatePageColumns(page)
 	return LeftCol, RightCol
 end
 
-local function BuildCrosshairIcon(parent)
-	local holder = Instance.new("Frame")
-	holder.Name = "CrosshairIcon"
-	holder.Size = UDim2.new(0, 16, 0, 16)
-	holder.Position = UDim2.new(0.5, -8, 0.5, -8)
-	holder.BackgroundTransparency = 1
-	holder.Parent = parent
-
-	local outerRing = Instance.new("Frame")
-	outerRing.AnchorPoint = Vector2.new(0.5, 0.5)
-	outerRing.Size = UDim2.fromOffset(12.4, 12.4)
-	outerRing.Position = UDim2.fromOffset(8, 8)
-	outerRing.BackgroundTransparency = 1
-	outerRing.BorderSizePixel = 0
-	outerRing.Parent = holder
-	Instance.new("UICorner", outerRing).CornerRadius = UDim.new(1, 0)
-	local ringStroke = Instance.new("UIStroke", outerRing)
-	ringStroke.Color = Theme.Accent
-	ringStroke.Thickness = 1.4
-
-	local ticks = {
-		{ w = 1.4, h = 3.2, x = 8, y = 2.1 },
-		{ w = 1.4, h = 3.2, x = 8, y = 13.9 },
-		{ w = 3.2, h = 1.4, x = 2.1, y = 8 },
-		{ w = 3.2, h = 1.4, x = 13.9, y = 8 },
-	}
-	for _, t in ipairs(ticks) do
-		local bar = Instance.new("Frame")
-		bar.AnchorPoint = Vector2.new(0.5, 0.5)
-		bar.Size = UDim2.fromOffset(t.w, t.h)
-		bar.Position = UDim2.fromOffset(t.x, t.y)
-		bar.BackgroundColor3 = Theme.Accent
-		bar.BorderSizePixel = 0
-		bar.Parent = holder
-		Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
-	end
-
-	local centerDot = Instance.new("Frame")
-	centerDot.AnchorPoint = Vector2.new(0.5, 0.5)
-	centerDot.Size = UDim2.fromOffset(4, 4)
-	centerDot.Position = UDim2.fromOffset(8, 8)
-	centerDot.BackgroundColor3 = Theme.Accent
-	centerDot.BorderSizePixel = 0
-	centerDot.Parent = holder
-	Instance.new("UICorner", centerDot).CornerRadius = UDim.new(1, 0)
-
-	return holder
-end
-
-local function BuildActivityIcon(parent)
-	local holder = Instance.new("Frame")
-	holder.Name = "ActivityIcon"
-	holder.Size = UDim2.new(0, 16, 0, 16)
-	holder.Position = UDim2.new(0.5, -8, 0.5, -8)
-	holder.BackgroundTransparency = 1
-	holder.Parent = parent
-
-	local segments = {
-		{ x1 = 0.03, y1 = 0.47, x2 = 0.22, y2 = 0.47 },
-		{ x1 = 0.22, y1 = 0.47, x2 = 0.38, y2 = 0.14 },
-		{ x1 = 0.38, y1 = 0.14, x2 = 0.62, y2 = 0.86 },
-		{ x1 = 0.62, y1 = 0.86, x2 = 0.75, y2 = 0.47 },
-		{ x1 = 0.75, y1 = 0.47, x2 = 0.97, y2 = 0.47 },
-	}
-
-	for _, seg in ipairs(segments) do
-		local dx = (seg.x2 - seg.x1) * 16
-		local dy = (seg.y2 - seg.y1) * 16
-		local len = math.sqrt(dx * dx + dy * dy)
-		local cx = ((seg.x1 + seg.x2) * 0.5) * 16
-		local cy = ((seg.y1 + seg.y2) * 0.5) * 16
-		local angle = math.deg(math.atan2(dy, dx))
-
-		local line = Instance.new("Frame")
-		line.AnchorPoint = Vector2.new(0.5, 0.5)
-		line.Size = UDim2.fromOffset(len, 1.6)
-		line.Position = UDim2.fromOffset(cx, cy)
-		line.Rotation = angle
-		line.BackgroundColor3 = Theme.Accent
-		line.BorderSizePixel = 0
-		line.Parent = holder
-	end
-
-	return holder
-end
-
+-- Renders the bi-incognito spy hat + glasses icon using UI elements in Theme.Accent
 local function BuildIncognitoIcon(parent)
 	local holder = Instance.new("Frame")
 	holder.Name = "IncognitoIcon"
@@ -699,6 +615,7 @@ local function BuildIncognitoIcon(parent)
 	return holder
 end
 
+-- Renders the bi-gear-fill cogwheel icon in Theme.Accent
 local function BuildGearFillIcon(parent)
 	local holder = Instance.new("Frame")
 	holder.Name = "GearFillIcon"
@@ -758,11 +675,7 @@ local function AddTab(name, iconSpec, subHeaderText)
 	IconHolder.Parent = Btn
 
 	local Icon = nil
-	if iconSpec == "crosshair" then
-		BuildCrosshairIcon(IconHolder)
-	elseif iconSpec == "activity" then
-		BuildActivityIcon(IconHolder)
-	elseif iconSpec == "incognito" then
+	if iconSpec == "incognito" then
 		BuildIncognitoIcon(IconHolder)
 	elseif iconSpec == "gear-fill" then
 		BuildGearFillIcon(IconHolder)
@@ -909,62 +822,6 @@ local function AddToggle(parent, text, default, callback)
 		Set = function(val) SetState(val, false) end,
 		Get = function() return State end,
 	}
-end
-
-local function AddButton(parent, text, callback)
-	local Btn = Instance.new("TextButton")
-	Btn.Size = UDim2.new(1, -6, 0, 26)
-	Btn.BackgroundColor3 = Theme.ElementBg
-	Btn.Text = text
-	Btn.Font = Enum.Font.GothamMedium
-	Btn.TextSize = 11
-	Btn.TextColor3 = Theme.TextPrimary
-	Btn.AutoButtonColor = false
-	Btn.ZIndex = 3
-	Btn.Parent = parent
-
-	Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 5)
-	local Stroke = Instance.new("UIStroke", Btn)
-	Stroke.Color = Theme.Border
-	Stroke.Thickness = 1
-
-	Btn.MouseButton1Click:Connect(function()
-		PlayClickSound(1.02)
-		if callback then
-			callback()
-		end
-	end)
-
-	return Btn
-end
-
-local function AddStatusLabel(parent, initialText)
-	local Row = Instance.new("Frame")
-	Row.Size = UDim2.new(1, -6, 0, 24)
-	Row.BackgroundColor3 = Theme.ElementBg
-	Row.BorderSizePixel = 0
-	Row.ZIndex = 3
-	Row.Parent = parent
-
-	Instance.new("UICorner", Row).CornerRadius = UDim.new(0, 5)
-	local Stroke = Instance.new("UIStroke", Row)
-	Stroke.Color = Theme.Border
-	Stroke.Thickness = 1
-
-	local Label = Instance.new("TextLabel")
-	Label.Size = UDim2.new(1, -16, 1, 0)
-	Label.Position = UDim2.new(0, 8, 0, 0)
-	Label.BackgroundTransparency = 1
-	Label.Text = initialText or ""
-	Label.Font = Enum.Font.GothamMedium
-	Label.TextSize = 11
-	Label.TextColor3 = Theme.TextSecondary
-	Label.TextXAlignment = Enum.TextXAlignment.Left
-	Label.TextTruncate = Enum.TextTruncate.AtEnd
-	Label.ZIndex = 4
-	Label.Parent = Row
-
-	return Label
 end
 
 local function AddKeybind(parent, labelText, defaultKeyName, callback)
@@ -1436,95 +1293,178 @@ local function ApplyWorldPreset(preset)
 end
 
 -- ==========================================
--- VISUALS MODULE (CROSSHAIR, SKY CHANGER)
+-- DUELING GROUNDS COMBAT MODULE (AUTO PARRY & GOD MODE)
 -- ==========================================
-local function createVisualsModule(ctx)
-	local vRunService = ctx.RunService
-	local vTrackConn = ctx.trackConn
-	local getCamera = ctx.getCamera or function() return workspace.CurrentCamera end
-	local getAccentColor = ctx.getAccentColor or function()
-		return Theme.Accent
+local DuelingCombat = {
+	AutoParryEnabled = false,
+	ParryChance = 100,
+	SmartParryWindow = false,
+	ParryNotify = false,
+	GodModeEnabled = false,
+	AutoRecoverDodge = true,
+	Stats = {
+		parried = 0,
+		dodged = 0,
+		blocked = 0,
+		missed = 0,
+	},
+}
+
+local isParryHolding = false
+local isDodgeHolding = false
+local characterController = nil
+
+pcall(function()
+	local controllersFolder = ReplicatedStorage:FindFirstChild("Controllers")
+	local controllerModule = controllersFolder and controllersFolder:FindFirstChild("CharacterController")
+	if controllerModule then
+		characterController = require(controllerModule)
+	end
+end)
+
+local function getLocalCharacterHandler()
+	if not characterController or type(characterController.GetLocalCharacterHandler) ~= "function" then
+		return nil
+	end
+	local ok, result = pcall(characterController.GetLocalCharacterHandler, characterController)
+	if ok and type(result) == "table" and result.ActionManager then
+		return result
+	end
+	return nil
+end
+
+local function holdActionState(impactId, flagField, holdField, duration)
+	local handler = getLocalCharacterHandler()
+	if not handler then
+		return
+	end
+	if flagField == "IsParrying" and handler.IsParrying == true then
+		return
 	end
 
-	local hasDrawing = (typeof(Drawing) == "table" and typeof(Drawing.new) == "function")
+	local actionManager = handler.ActionManager
+	local previousValue = handler[flagField]
+	handler[flagField] = true
 
-	local function safeDrawing(kind, props)
-		if not hasDrawing then return nil end
-		local ok, obj = pcall(function()
-			local d = Drawing.new(kind)
-			for k, v in pairs(props or {}) do
-				d[k] = v
+	if flagField == "IsParrying" then
+		isParryHolding = true
+	elseif flagField == "IsDodging" then
+		isDodgeHolding = true
+	end
+
+	task.spawn(function()
+		local deadline = os.clock() + duration
+		while not scriptUnloaded do
+			RunService.Heartbeat:Wait()
+			local unresolved = actionManager
+				and actionManager.UnresolvedImpacts
+				and actionManager.UnresolvedImpacts[impactId] ~= nil
+			if (not unresolved) or os.clock() > deadline then
+				break
 			end
-			return d
-		end)
-		return ok and obj or nil
+		end
+
+		local currentHandler = getLocalCharacterHandler()
+		if currentHandler == handler and currentHandler[flagField] == true then
+			currentHandler[flagField] = previousValue
+		end
+
+		if flagField == "IsParrying" then
+			isParryHolding = false
+		elseif flagField == "IsDodging" then
+			isDodgeHolding = false
+		end
+	end)
+end
+
+local function triggerAutoParry(impactId, payload)
+	if not DuelingCombat.AutoParryEnabled or scriptUnloaded then
+		return
+	end
+	if type(impactId) ~= "number" and type(impactId) ~= "string" then
+		return
+	end
+	if type(payload) == "table" and payload.sourceModule == nil then
+		return
 	end
 
-	local function safeRemoveDrawing(obj)
-		if not obj then return end
+	local roll = math.random() * 100
+	if DuelingCombat.ParryChance < roll then
+		DuelingCombat.Stats.missed += 1
+		return
+	end
+
+	DuelingCombat.Stats.parried += 1
+	local windowDuration = DuelingCombat.SmartParryWindow and 0.85 or 0.6
+	holdActionState(impactId, "IsParrying", "isParryHolding", windowDuration)
+
+	if DuelingCombat.ParryNotify and StarterGui then
 		pcall(function()
-			obj.Visible = false
-			obj:Remove()
+			game:GetService("StarterGui"):SetCore("SendNotification", {
+				Title = "KerrHub",
+				Text = "Parried impact #" .. tostring(impactId),
+				Duration = 1.5,
+			})
 		end)
 	end
+end
 
+local function triggerGodModeDodge(impactId)
+	if not DuelingCombat.GodModeEnabled or scriptUnloaded then
+		return
+	end
+	if type(impactId) ~= "number" and type(impactId) ~= "string" then
+		return
+	end
+
+	DuelingCombat.Stats.dodged += 1
+	local recoverDuration = DuelingCombat.AutoRecoverDodge and 0.65 or 0.6
+	holdActionState(impactId, "IsDodging", "isDodgeHolding", recoverDuration)
+end
+
+task.spawn(function()
+	local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
+	local charFolder = remotesFolder and remotesFolder:FindFirstChild("PlayerCharacter")
+	local updateFolder = charFolder and charFolder:FindFirstChild("Update")
+	local registerImpact = updateFolder and updateFolder:FindFirstChild("RegisterImpact")
+	if not registerImpact and remotesFolder then
+		remotesFolder = remotesFolder:WaitForChild("PlayerCharacter", 10)
+		updateFolder = remotesFolder and remotesFolder:FindFirstChild("Update")
+		registerImpact = updateFolder and updateFolder:FindFirstChild("RegisterImpact")
+	end
+
+	if registerImpact and registerImpact:IsA("RemoteEvent") and not scriptUnloaded then
+		trackConn(registerImpact.OnClientEvent:Connect(function(impactId, payload)
+			triggerAutoParry(impactId, payload)
+			triggerGodModeDodge(impactId)
+		end))
+	end
+end)
+
+local function resetCombatSessionFlags()
+	local handler = getLocalCharacterHandler()
+	if handler then
+		if isParryHolding then
+			handler.IsParrying = nil
+		end
+		if isDodgeHolding then
+			handler.IsDodging = nil
+		end
+	end
+	isParryHolding = false
+	isDodgeHolding = false
+end
+
+-- ==========================================
+-- VISUALS MODULE (SKY CHANGER)
+-- ==========================================
+local function createVisualsModule()
 	local state = {
-		Crosshair = false,
 		SkyChanger = false,
 		SkyPreset = WorldNames[1] or "Sunset"
 	}
 
-	local CrosshairH = safeDrawing("Line", {
-		Visible = false,
-		Thickness = 1.6,
-		Color = getAccentColor()
-	})
-	local CrosshairV = safeDrawing("Line", {
-		Visible = false,
-		Thickness = 1.6,
-		Color = getAccentColor()
-	})
-
-	vTrackConn(vRunService.RenderStepped:Connect(function()
-		if scriptUnloaded then
-			if CrosshairH then CrosshairH.Visible = false end
-			if CrosshairV then CrosshairV.Visible = false end
-			return
-		end
-
-		local cam = getCamera()
-		if not cam then return end
-
-		local screenCenter = Vector2.new(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * 0.5)
-		local accent = getAccentColor()
-
-		if state.Crosshair then
-			local gap = 4
-			local arm = 10
-			if CrosshairH then
-				CrosshairH.Color = accent
-				CrosshairH.From = Vector2.new(screenCenter.X - (gap + arm), screenCenter.Y)
-				CrosshairH.To = Vector2.new(screenCenter.X + (gap + arm), screenCenter.Y)
-				CrosshairH.Visible = true
-			end
-			if CrosshairV then
-				CrosshairV.Color = accent
-				CrosshairV.From = Vector2.new(screenCenter.X, screenCenter.Y - (gap + arm))
-				CrosshairV.To = Vector2.new(screenCenter.X, screenCenter.Y + (gap + arm))
-				CrosshairV.Visible = true
-			end
-		else
-			if CrosshairH then CrosshairH.Visible = false end
-			if CrosshairV then CrosshairV.Visible = false end
-		end
-	end))
-
 	return {
-		SetCrosshair = function(v)
-			state.Crosshair = v and true or false
-			if CrosshairH then CrosshairH.Visible = state.Crosshair end
-			if CrosshairV then CrosshairV.Visible = state.Crosshair end
-		end,
 		SetSkyChanger = function(v)
 			state.SkyChanger = v and true or false
 			if state.SkyChanger then
@@ -1541,699 +1481,35 @@ local function createVisualsModule(ctx)
 				ApplyWorldPreset(WorldPresetByName[state.SkyPreset] or WorldPresets[1])
 			end
 		end,
-		SyncAccentColor = function()
-			local col = getAccentColor()
-			if CrosshairH then CrosshairH.Color = col end
-			if CrosshairV then CrosshairV.Color = col end
-		end,
 		Destroy = function()
-			safeRemoveDrawing(CrosshairH)
-			safeRemoveDrawing(CrosshairV)
 			RestoreWorldLighting()
 		end
 	}
 end
 
 -- ==========================================
--- DUELING GROUNDS COMBAT & COSMETICS MODULE
--- ==========================================
-local DG_CharacterController = nil
-pcall(function()
-	local controllersFolder = ReplicatedStorage:FindFirstChild("Controllers")
-	local ccModule = controllersFolder and controllersFolder:FindFirstChild("CharacterController")
-	if ccModule then
-		DG_CharacterController = require(ccModule)
-	end
-end)
-
-local function getLocalCharacterHandler()
-	if not DG_CharacterController or type(DG_CharacterController.GetLocalCharacterHandler) ~= "function" then
-		return nil
-	end
-	local ok, handler = pcall(DG_CharacterController.GetLocalCharacterHandler, DG_CharacterController)
-	if ok and type(handler) == "table" and handler.ActionManager then
-		return handler
-	end
-	return nil
-end
-
-local DG_State = {
-	AutoParry = false,
-	ParryChance = 100,
-	ParryDelayMs = 0,
-	GodMode = false,
-	AutoDodge = false,
-	DodgeChance = 100,
-	SkinApply = true,
-}
-
-local DG_Stats = {
-	parried = 0,
-	blocked = 0,
-	missed = 0,
-	dodged = 0,
-}
-
-local DG_ParryOverrideActive = false
-
-local function triggerActionState(stateField, impactId)
-	local handler = getLocalCharacterHandler()
-	if not handler then
-		return
-	end
-	if stateField == "IsParrying" and handler.IsParrying == true then
-		return
-	end
-
-	local actionManager = handler.ActionManager
-	local previousState = handler[stateField]
-	handler[stateField] = true
-	if stateField == "IsParrying" then
-		DG_ParryOverrideActive = true
-	end
-
-	task.spawn(function()
-		local deadline = os.clock() + 0.6
-		while not scriptUnloaded do
-			RunService.Heartbeat:Wait()
-			local stillUnresolved = (actionManager and actionManager.UnresolvedImpacts and actionManager.UnresolvedImpacts[impactId] ~= nil)
-			if (not stillUnresolved) or os.clock() > deadline then
-				break
-			end
-		end
-
-		local currentHandler = getLocalCharacterHandler()
-		if currentHandler == handler and currentHandler[stateField] == true then
-			currentHandler[stateField] = previousState
-		end
-		if stateField == "IsParrying" then
-			DG_ParryOverrideActive = false
-		end
-	end)
-end
-
-local function isValidImpactId(impactId)
-	local idType = type(impactId)
-	return idType == "number" or idType == "string"
-end
-
-local function isValidImpactMeta(meta)
-	if type(meta) == "table" and meta.sourceModule == nil then
-		return false
-	end
-	return true
-end
-
-local registerImpactRemote = nil
-pcall(function()
-	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-	local charUpdate = remotes and remotes:FindFirstChild("PlayerCharacter") and remotes.PlayerCharacter:FindFirstChild("Update")
-	registerImpactRemote = charUpdate and charUpdate:FindFirstChild("RegisterImpact")
-end)
-
-if registerImpactRemote and registerImpactRemote:IsA("RemoteEvent") then
-	trackConn(registerImpactRemote.OnClientEvent:Connect(function(impactId, impactMeta)
-		if scriptUnloaded or not isValidImpactId(impactId) then
-			return
-		end
-
-		if DG_State.GodMode then
-			triggerActionState("IsDodging", impactId)
-		end
-
-		if DG_State.AutoParry and isValidImpactMeta(impactMeta) then
-			local roll = math.random() * 100
-			if DG_ParryChanceOrFull(roll, DG_State.ParryChance) then
-				local delaySec = (tonumber(DG_State.ParryDelayMs) or 0) / 1000
-				local function executeParry()
-					if scriptUnloaded or not DG_State.AutoParry then
-						return
-					end
-					DG_Stats.parried += 1
-					triggerActionState("IsParrying", impactId)
-				end
-				if delaySec > 0 then
-					task.delay(delaySec, executeParry)
-				else
-					executeParry()
-				end
-			else
-				DG_Stats.missed += 1
-			end
-		end
-
-		if DG_State.AutoDodge and (not DG_State.GodMode) and isValidImpactMeta(impactMeta) then
-			local roll = math.random() * 100
-			if roll <= DG_State.DodgeChance then
-				DG_Stats.dodged += 1
-				triggerActionState("IsDodging", impactId)
-			end
-		end
-	end))
-end
-
-function DG_ParryChanceOrFull(roll, chance)
-	return roll <= (tonumber(chance) or 100)
-end
-
--- Weapon Skins & Cosmetic Swapper
-local WeaponSkinsByCategory = {
-	Katana = {
-		"DefaultKatana",
-		"BloodlusterKatana",
-		"DeepBlueKatana",
-		"DarkMatterKatana",
-		"ChristmasKatana",
-		"FlamingKatana",
-		"ChampionKatana",
-	},
-	Daggers = {
-		"DefaultDaggers",
-		"CrimsonFangsDaggers",
-		"BronzeViperDaggers",
-		"DarkMatterDaggers",
-		"ChristmasDaggers",
-		"GoldenDaggers",
-	},
-	Naginata = {
-		"DefaultNaginata",
-		"SerpentSlayerNaginata",
-		"DeepBlueNaginata",
-		"DarkMatterNaginata",
-		"ChristmasNaginata",
-	},
-	Gauntlets = { "DefaultGauntlets", "GoldenGauntlets", "BloodlusterGauntlets" },
-	Kusarigama = { "DefaultKusarigama", "MagmaKusarigama", "BronzeViperKusarigama", "CelestialKusarigama" },
-	Warhammer = {
-		"DefaultWarhammer",
-		"IcebornWarhammer",
-		"DarkMatterWarhammer",
-		"ViperWarhammer",
-		"SoulEaterWarhammer",
-	},
-	CurvedBlades = { "DefaultCurvedBlades", "ScorchflowerCurvedBlades" },
-	BoStaff = { "DefaultBoStaff" },
-}
-
-local SkinToCategory = {}
-local WeaponCategoryList = {}
-
-for categoryName, skinList in pairs(WeaponSkinsByCategory) do
-	table.sort(skinList)
-	table.insert(WeaponCategoryList, categoryName)
-	for _, skinName in ipairs(skinList) do
-		SkinToCategory[skinName] = categoryName
-	end
-end
-table.sort(WeaponCategoryList)
-
-local SelectedWeaponCategory = WeaponCategoryList[1] or "Katana"
-local SelectedSkinName = (WeaponSkinsByCategory[SelectedWeaponCategory] and WeaponSkinsByCategory[SelectedWeaponCategory][1]) or "DefaultKatana"
-
-local requestSetCurrentWeaponRemote = nil
-pcall(function()
-	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-	local weaponInv = remotes and remotes:FindFirstChild("WeaponInventory")
-	requestSetCurrentWeaponRemote = weaponInv and weaponInv:FindFirstChild("Request_SetCurrentWeapon")
-end)
-
-local function stripCategoryPrefix(skinName, categoryName)
-	if type(skinName) ~= "string" or type(categoryName) ~= "string" then
-		return skinName
-	end
-	return (skinName:gsub(categoryName, ""))
-end
-
-local function swapWeaponCosmeticModel(weaponHandler, cosmeticKey)
-	local cosmeticsFolder = weaponHandler
-		and weaponHandler.WeaponInfo
-		and weaponHandler.WeaponInfo.Cosmetics
-		and weaponHandler.WeaponInfo.Cosmetics[cosmeticKey]
-	if not cosmeticsFolder then
-		return false
-	end
-
-	local reqOk, cosmeticModule = pcall(require, cosmeticsFolder)
-	if not reqOk or type(cosmeticModule) ~= "table" or not cosmeticModule.WeaponModel then
-		return false
-	end
-
-	local clonedModel = cosmeticModule.WeaponModel:Clone()
-	for _, desc in ipairs(clonedModel:GetDescendants()) do
-		if desc:IsA("BasePart") then
-			desc.CanCollide = false
-			desc.CanQuery = false
-			desc.CanTouch = false
-			desc.Massless = true
-		end
-	end
-
-	local modelParent = (weaponHandler.WeaponModel and weaponHandler.WeaponModel.Parent) or weaponHandler.WeaponInstance
-	if weaponHandler.WeaponModel then
-		pcall(function()
-			weaponHandler.WeaponModel:Destroy()
-		end)
-	end
-
-	local blade = clonedModel:FindFirstChild("Blade")
-	local trail = blade and blade:FindFirstChild("Trail") or nil
-	local ultimateTrail = blade and blade:FindFirstChild("UltimateTrail") or nil
-
-	if trail then
-		pcall(function()
-			trail:SetAttribute("WidthScale", trail.WidthScale)
-			trail:SetAttribute("MaxLength", trail.MaxLength)
-			trail.Enabled = false
-		end)
-	end
-
-	if ultimateTrail then
-		pcall(function()
-			ultimateTrail:SetAttribute("WidthScale", ultimateTrail.WidthScale)
-			ultimateTrail:SetAttribute("MaxLength", ultimateTrail.MaxLength)
-			ultimateTrail.Enabled = false
-		end)
-	end
-
-	clonedModel.Parent = modelParent
-	weaponHandler.WeaponModel = clonedModel
-	weaponHandler.Blade = blade
-	weaponHandler.Trail = trail
-	weaponHandler.UltimateTrail = ultimateTrail
-	weaponHandler.CurrentCosmetic = cosmeticKey
-	weaponHandler.CosmeticInfo = cosmeticModule
-	return true
-end
-
-local function applySelectedSkinNow()
-	local handler = getLocalCharacterHandler()
-	if not handler or type(handler.GetEquippedWeaponHandler) ~= "function" then
-		return false
-	end
-	local weaponHandler = handler:GetEquippedWeaponHandler()
-	if not weaponHandler then
-		return false
-	end
-
-	local category = SkinToCategory[SelectedSkinName]
-	if not category or handler.EquippedWeapon ~= category then
-		return false
-	end
-
-	local cosmeticKey = stripCategoryPrefix(SelectedSkinName, category)
-	if weaponHandler.CurrentCosmetic == cosmeticKey then
-		return true
-	end
-
-	local done = false
-	local appliedOk = false
-
-	local thread = coroutine.create(function()
-		appliedOk = pcall(swapWeaponCosmeticModel, weaponHandler, cosmeticKey)
-		done = true
-	end)
-
-	pcall(setthreadcontext, thread, 8)
-	pcall(coroutine.resume, thread)
-
-	local deadline = os.clock() + 2
-	while not done and os.clock() < deadline do
-		task.wait()
-	end
-
-	return appliedOk
-end
-
--- ==========================================
--- MOMENT TAB STATE & MOVEMENT + NOCLIP + ANTI-FLING LOGIC
--- ==========================================
-local SpeedEnabled = false
-local SpeedValue = 16
-local JumpEnabled = false
-local JumpValue = 50
-local NoclipEnabled = false
-local AntiFlingEnabled = false
-local defaultWalkSpeed = 16
-local defaultJumpPower = 50
-local defaultJumpHeight = 7.2
-local capturedDefaults = false
-
-local MAX_SAFE_LINEAR_SPEED = 140
-local MAX_SAFE_ANGULAR_SPEED = 35
-local MAX_SAFE_PART_SPEED = 160
-local playerCollisionBackup = {}
-local noclipCollisionBackup = {}
-
-local function captureDefaultMovement(hum)
-	if not hum then return end
-	if not capturedDefaults then
-		defaultWalkSpeed = hum.WalkSpeed > 0 and hum.WalkSpeed or 16
-		defaultJumpPower = hum.JumpPower > 0 and hum.JumpPower or 50
-		defaultJumpHeight = hum.JumpHeight > 0 and hum.JumpHeight or 7.2
-		capturedDefaults = true
-	end
-end
-
-local function applyMovementToHumanoid(hum)
-	if not hum or hum.Health <= 0 then return end
-	captureDefaultMovement(hum)
-
-	if SpeedEnabled then
-		hum.WalkSpeed = SpeedValue
-	elseif hum.WalkSpeed ~= defaultWalkSpeed then
-		hum.WalkSpeed = defaultWalkSpeed
-	end
-
-	if JumpEnabled then
-		if hum.UseJumpPower then
-			hum.JumpPower = JumpValue
-		else
-			hum.JumpHeight = math.clamp((JumpValue * JumpValue) / (2 * math.max(workspace.Gravity, 1)), 1, 250)
-		end
-	else
-		if hum.UseJumpPower then
-			if hum.JumpPower ~= defaultJumpPower then
-				hum.JumpPower = defaultJumpPower
-			end
-		elseif hum.JumpHeight ~= defaultJumpHeight then
-			hum.JumpHeight = defaultJumpHeight
-		end
-	end
-end
-
-local function restoreMovementDefaults()
-	local char = LocalPlayer.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if hum and capturedDefaults then
-		hum.WalkSpeed = defaultWalkSpeed
-		if hum.UseJumpPower then
-			hum.JumpPower = defaultJumpPower
-		else
-			hum.JumpHeight = defaultJumpHeight
-		end
-	end
-end
-
-local function applyNoclipStep(char)
-	if not NoclipEnabled or not char then return end
-	for _, part in ipairs(char:GetDescendants()) do
-		if part:IsA("BasePart") then
-			if noclipCollisionBackup[part] == nil then
-				noclipCollisionBackup[part] = part.CanCollide
-			end
-			if part.CanCollide then
-				part.CanCollide = false
-			end
-		end
-	end
-end
-
-local function restoreNoclipCollisions()
-	for part, prevCanCollide in pairs(noclipCollisionBackup) do
-		if part and part.Parent then
-			pcall(function()
-				part.CanCollide = prevCanCollide
-			end)
-		end
-		noclipCollisionBackup[part] = nil
-	end
-end
-
-local function setNoclip(enabled)
-	NoclipEnabled = enabled and true or false
-	if NoclipEnabled then
-		applyNoclipStep(LocalPlayer.Character)
-	else
-		restoreNoclipCollisions()
-	end
-end
-
-local function setOtherPlayerCollisions(disable)
-	for _, pObj in ipairs(Players:GetPlayers()) do
-		if pObj ~= LocalPlayer and pObj.Character then
-			for _, part in ipairs(pObj.Character:GetDescendants()) do
-				if part:IsA("BasePart") then
-					if disable then
-						if playerCollisionBackup[part] == nil then
-							playerCollisionBackup[part] = part.CanCollide
-						end
-						if part.CanCollide then
-							part.CanCollide = false
-						end
-					elseif playerCollisionBackup[part] ~= nil then
-						part.CanCollide = playerCollisionBackup[part]
-						playerCollisionBackup[part] = nil
-					end
-				end
-			end
-		end
-	end
-end
-
-local function neutralizeFlingForces(char)
-	if not char then return end
-	for _, obj in ipairs(char:GetDescendants()) do
-		if obj:IsA("BodyAngularVelocity") or obj:IsA("AngularVelocity") or obj:IsA("BodyThrust") then
-			pcall(function() obj:Destroy() end)
-		elseif obj:IsA("BodyVelocity") then
-			if obj.Velocity.Magnitude > MAX_SAFE_LINEAR_SPEED then
-				pcall(function() obj:Destroy() end)
-			end
-		elseif obj:IsA("LinearVelocity") then
-			if typeof(obj.VectorVelocity) == "Vector3" and obj.VectorVelocity.Magnitude > MAX_SAFE_LINEAR_SPEED then
-				pcall(function() obj:Destroy() end)
-			end
-		end
-	end
-end
-
-local function applyAntiFlingStep(char, hum)
-	if not AntiFlingEnabled or not char then return end
-
-	setOtherPlayerCollisions(true)
-	neutralizeFlingForces(char)
-
-	if hum and hum.Health > 0 then
-		hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
-		hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
-		local state = hum:GetState()
-		if state == Enum.HumanoidStateType.FallingDown or state == Enum.HumanoidStateType.Ragdoll then
-			hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-		end
-	end
-
-	for _, part in ipairs(char:GetDescendants()) do
-		if part:IsA("BasePart") then
-			part.CustomPhysicalProperties = part.CustomPhysicalProperties
-				or PhysicalProperties.new(0.7, 0.3, 0.0, 100, 100)
-
-			local angVel = part.AssemblyAngularVelocity
-			if angVel.Magnitude > MAX_SAFE_ANGULAR_SPEED then
-				part.AssemblyAngularVelocity = Vector3.zero
-			end
-
-			local linVel = part.AssemblyLinearVelocity
-			local maxAllowed = (part.Name == "HumanoidRootPart") and MAX_SAFE_LINEAR_SPEED or MAX_SAFE_PART_SPEED
-			if linVel.Magnitude > maxAllowed then
-				local clampedMag = SpeedEnabled and math.max(SpeedValue, MAX_SAFE_LINEAR_SPEED * 0.5) or MAX_SAFE_LINEAR_SPEED * 0.5
-				part.AssemblyLinearVelocity = linVel.Unit * math.min(linVel.Magnitude, clampedMag)
-			end
-		end
-	end
-end
-
-local function setAntiFling(enabled)
-	AntiFlingEnabled = enabled and true or false
-	local char = LocalPlayer.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-
-	if AntiFlingEnabled then
-		setOtherPlayerCollisions(true)
-		applyAntiFlingStep(char, hum)
-	else
-		setOtherPlayerCollisions(false)
-		if hum and hum.Health > 0 then
-			hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
-			hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, true)
-		end
-	end
-end
-
-trackConn(LocalPlayer.CharacterAdded:Connect(function(char)
-	table.clear(noclipCollisionBackup)
-	local hum = char:WaitForChild("Humanoid", 10)
-	if hum then
-		captureDefaultMovement(hum)
-		applyMovementToHumanoid(hum)
-		if NoclipEnabled then
-			applyNoclipStep(char)
-		end
-		if AntiFlingEnabled then
-			applyAntiFlingStep(char, hum)
-		end
-	end
-end))
-
--- ==========================================
--- SIDEBAR TABS: COMBAT, VISUAL, MOMENT, SETTING
+-- SIDEBAR TABS: VISUAL (INCOGNITO), SETTING (GEAR-FILL)
 -- ==========================================
 AddCategory("Main")
-local CombatPage = AddTab("Combat", "crosshair", "Combat")
 local VisualPage = AddTab("Visual", "incognito", "Visual")
-local MomentPage = AddTab("Moment", "activity", "Moment")
 
 AddCategory("Other")
 local SettingPage = AddTab("Setting", "gear-fill", "Setting")
 
--- Initialize Visuals Module
-local Visuals = createVisualsModule({
-	RunService = RunService,
-	trackConn = trackConn,
-	getCamera = function() return workspace.CurrentCamera end,
-	getAccentColor = function() return Theme.Accent end,
-})
-
--- ==========================================
--- COMBAT TAB UI CONTROLS (AUTO PARRY, GOD MODE, AUTO DODGE, SKIN CHANGER)
--- ==========================================
-local CombatLeft, CombatRight = CreatePageColumns(CombatPage)
-
-AddSectionHeader(CombatLeft, "Defense & Parry")
-AddToggle(CombatLeft, "Auto Parry", false, function(v)
-	DG_State.AutoParry = v
-end)
-
-AddSlider(CombatLeft, "Parry Chance", 1, 100, 100, 0, "%", function(v)
-	DG_ParryChanceOrFull(0, 0) -- no-op guard
-	DG_State.ParryChance = v
-end)
-
-AddSlider(CombatLeft, "Parry Delay", 0, 250, 0, 0, "ms", function(v)
-	DG_State.ParryDelayMs = v
-end)
-
-AddToggle(CombatLeft, "God Mode", false, function(v)
-	DG_State.GodMode = v
-end)
-
-AddToggle(CombatLeft, "Auto Dodge", false, function(v)
-	DG_State.AutoDodge = v
-end)
-
-AddSlider(CombatLeft, "Dodge Chance", 1, 100, 100, 0, "%", function(v)
-	DG_State.DodgeChance = v
-end)
-
-local SessionCounterLabel = AddStatusLabel(CombatLeft, "Parried: 0 | Dodged: 0")
-AddButton(CombatLeft, "Reset Counter", function()
-	DG_Stats.parried = 0
-	DG_Stats.blocked = 0
-	DG_Stats.missed = 0
-	DG_Stats.dodged = 0
-	SessionCounterLabel.Text = "Parried: 0 | Dodged: 0"
-end)
-
-AddSectionHeader(CombatRight, "Skin Changer")
-AddToggle(CombatRight, "Apply Skin", true, function(v)
-	DG_State.SkinApply = v
-end)
-
-AddDropdown(CombatRight, "Equip Weapon", WeaponCategoryList, SelectedWeaponCategory, function(opt)
-	if type(opt) == "string" then
-		SelectedWeaponCategory = opt
-		if requestSetCurrentWeaponRemote and requestSetCurrentWeaponRemote:IsA("RemoteEvent") then
-			pcall(function()
-				requestSetCurrentWeaponRemote:FireServer(opt)
-			end)
-		end
-	end
-end)
-
-for _, categoryName in ipairs(WeaponCategoryList) do
-	local skinOptions = WeaponSkinsByCategory[categoryName]
-	AddDropdown(CombatRight, categoryName, skinOptions, skinOptions[1], function(opt)
-		if type(opt) == "string" then
-			SelectedSkinName = opt
-		end
-	end)
-end
-
-AddButton(CombatRight, "Apply Now", function()
-	applySelectedSkinNow()
-end)
+local Visuals = createVisualsModule()
 
 -- ==========================================
 -- VISUAL TAB UI CONTROLS
 -- ==========================================
 local VisualLeft, VisualRight = CreatePageColumns(VisualPage)
 
-AddSectionHeader(VisualLeft, "Screen & World")
-AddToggle(VisualLeft, "Crosshair", false, function(v)
-	Visuals.SetCrosshair(v)
-end)
-
+AddSectionHeader(VisualLeft, "World")
 AddToggle(VisualLeft, "Sky Changer", false, function(v)
 	Visuals.SetSkyChanger(v)
 end)
 
-AddDropdown(VisualLeft, "Sky Preset", WorldNames, WorldNames[1], function(opt)
+AddDropdown(VisualRight, "Sky Preset", WorldNames, WorldNames[1], function(opt)
 	Visuals.SetSkyPreset(opt)
-end)
-
--- ==========================================
--- MOMENT TAB UI CONTROLS (SPEED, JUMP, NOCLIP & ANTI-FLING)
--- ==========================================
-local MomentLeft, MomentRight = CreatePageColumns(MomentPage)
-
-AddSectionHeader(MomentLeft, "Speed")
-AddToggle(MomentLeft, "Speed", false, function(v)
-	SpeedEnabled = v
-	local char = LocalPlayer.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if hum then
-		applyMovementToHumanoid(hum)
-	end
-end)
-
-AddSlider(MomentLeft, "Speed Value", 16, 150, 16, 0, nil, function(v)
-	SpeedValue = v
-	if SpeedEnabled then
-		local char = LocalPlayer.Character
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if hum then
-			hum.WalkSpeed = SpeedValue
-		end
-	end
-end)
-
-AddSectionHeader(MomentRight, "Jump")
-AddToggle(MomentRight, "Jump", false, function(v)
-	JumpEnabled = v
-	local char = LocalPlayer.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if hum then
-		applyMovementToHumanoid(hum)
-	end
-end)
-
-AddSlider(MomentRight, "Jump Power", 50, 250, 50, 0, nil, function(v)
-	JumpValue = v
-	if JumpEnabled then
-		local char = LocalPlayer.Character
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if hum then
-			applyMovementToHumanoid(hum)
-		end
-	end
-end)
-
-AddSectionHeader(MomentRight, "Protection")
-AddToggle(MomentRight, "Noclip", false, function(v)
-	setNoclip(v)
-end)
-
-AddToggle(MomentRight, "Anti Fling", false, function(v)
-	setAntiFling(v)
 end)
 
 -- ==========================================
@@ -2265,15 +1541,8 @@ AddKeybind(SetRight, "Bind:", "RightShift")
 AddDropdown(SetRight, "Profile", { "Default", "Profile 1", "Profile 2" }, "Default")
 
 -- ==========================================
--- STEPPED & RENDERSTEPPED LOGIC
+-- RENDERSTEPPED LOGIC
 -- ==========================================
-trackConn(RunService.Stepped:Connect(function()
-	if scriptUnloaded then return end
-	if NoclipEnabled then
-		applyNoclipStep(LocalPlayer.Character)
-	end
-end))
-
 trackConn(RunService.RenderStepped:Connect(function(dt)
 	if scriptUnloaded then return end
 
@@ -2290,49 +1559,11 @@ trackConn(RunService.RenderStepped:Connect(function(dt)
 			end
 		end
 	end
-
-	local char = LocalPlayer.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if hum and (SpeedEnabled or JumpEnabled) then
-		applyMovementToHumanoid(hum)
-	end
-	if NoclipEnabled then
-		applyNoclipStep(char)
-	end
-	if AntiFlingEnabled then
-		applyAntiFlingStep(char, hum)
-	end
-end))
-
-trackConn(RunService.Heartbeat:Connect(function()
-	if scriptUnloaded then return end
-
-	if SessionCounterLabel and SessionCounterLabel.Parent then
-		SessionCounterLabel.Text = "Parried: " .. tostring(DG_Stats.parried) .. " | Dodged: " .. tostring(DG_Stats.dodged)
-	end
-
-	if DG_State.SkinApply then
-		local handler = getLocalCharacterHandler()
-		local category = handler and SkinToCategory[SelectedSkinName]
-		if handler and category and handler.EquippedWeapon == category and type(handler.GetEquippedWeaponHandler) == "function" then
-			local weaponHandler = handler:GetEquippedWeaponHandler()
-			local cosmeticKey = stripCategoryPrefix(SelectedSkinName, category)
-			if weaponHandler and weaponHandler.CurrentCosmetic ~= cosmeticKey then
-				pcall(swapWeaponCosmeticModel, weaponHandler, cosmeticKey)
-			end
-		end
-	end
 end))
 
 ScreenGui.Destroying:Connect(function()
 	scriptUnloaded = true
-	setNoclip(false)
-	setAntiFling(false)
-	restoreMovementDefaults()
-	local handler = getLocalCharacterHandler()
-	if handler and DG_ParryOverrideActive then
-		handler.IsParrying = nil
-	end
+	resetCombatSessionFlags()
 	if ClickSound then
 		pcall(function() ClickSound:Destroy() end)
 		ClickSound = nil
