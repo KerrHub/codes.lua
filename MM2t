@@ -12470,7 +12470,7 @@ if u864._config._flags.custom_win_kill_text == nil then
     end
 
     if not __S[3] then
-        __S[3] = "Allusive"
+        __S[3] = "Kerrhub"
     end
 
     __S[5].custom_win_kill_text = __S[3]
