@@ -599,7 +599,7 @@ end)
 local color = Color3.fromHex
 
 obj3:EditOpenButton({
-	Title = "F$VL",
+	Title = "KERR HUB",
 	Icon = "rbxassetid://103877612231883",
 	CornerRadius = UDim.new(0, 16),
 	StrokeThickness = 2,
