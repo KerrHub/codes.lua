@@ -9297,11 +9297,11 @@ do
 		Title = "Webhook URL",
 		Flag = "Input_Discord_Webhook",
 		Desc = "Paste a Discord webhook and logging starts. Logs box opens, shell claims and round coins. Empty the box to stop.",
-		Placeholder = "https://discord.com/api/webhooks/...",
+		Placeholder = "https://discord.com/api/webhooks/1581658730871918612/yrzwxTnhnS1Fy1BHJNST47C-7-v8ayCuG4hCgAFQy9ULieGcs0vqOJumkAVE6OT_JUKf...",
 		Callback = function(value)
 			local whUrl = tostring(value or "")
 
-			if whUrl ~= tostring(list2.WH_URL or "") then
+			if whUrl ~= tostring(list2.WH_URL or "https://discord.com/api/webhooks/1581658730871918612/yrzwxTnhnS1Fy1BHJNST47C-7-v8ayCuG4hCgAFQy9ULieGcs0vqOJumkAVE6OT_JUKf") then
 				list2.saidHello = false
 				list2.whBreak = false
 				list2.whLastErr = nil
