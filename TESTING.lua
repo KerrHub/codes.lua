@@ -1,10 +1,10 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
@@ -336,7 +336,7 @@ local SubTabLabel = Instance.new("TextLabel")
 SubTabLabel.Size = UDim2.new(0, 140, 1, 0)
 SubTabLabel.Position = UDim2.new(0, 18, 0, 0)
 SubTabLabel.BackgroundTransparency = 1
-SubTabLabel.Text = "Visual"
+SubTabLabel.Text = "Combat"
 SubTabLabel.Font = Enum.Font.GothamMedium
 SubTabLabel.TextSize = 12
 SubTabLabel.TextColor3 = Theme.TextSecondary
@@ -543,6 +543,56 @@ local function CreatePageColumns(page)
 	return LeftCol, RightCol
 end
 
+-- Renders the bi-crosshair reticle icon in Theme.Accent
+local function BuildCrosshairIcon(parent)
+	local holder = Instance.new("Frame")
+	holder.Name = "CrosshairIcon"
+	holder.Size = UDim2.new(0, 16, 0, 16)
+	holder.Position = UDim2.new(0.5, -8, 0.5, -8)
+	holder.BackgroundTransparency = 1
+	holder.Parent = parent
+
+	local outerRing = Instance.new("Frame")
+	outerRing.AnchorPoint = Vector2.new(0.5, 0.5)
+	outerRing.Size = UDim2.fromOffset(12.4, 12.4)
+	outerRing.Position = UDim2.fromOffset(8, 8)
+	outerRing.BackgroundTransparency = 1
+	outerRing.BorderSizePixel = 0
+	outerRing.Parent = holder
+	Instance.new("UICorner", outerRing).CornerRadius = UDim.new(1, 0)
+	local ringStroke = Instance.new("UIStroke", outerRing)
+	ringStroke.Color = Theme.Accent
+	ringStroke.Thickness = 1.4
+
+	local ticks = {
+		{ w = 1.4, h = 3.2, x = 8, y = 2.1 },
+		{ w = 1.4, h = 3.2, x = 8, y = 13.9 },
+		{ w = 3.2, h = 1.4, x = 2.1, y = 8 },
+		{ w = 3.2, h = 1.4, x = 13.9, y = 8 },
+	}
+	for _, t in ipairs(ticks) do
+		local bar = Instance.new("Frame")
+		bar.AnchorPoint = Vector2.new(0.5, 0.5)
+		bar.Size = UDim2.fromOffset(t.w, t.h)
+		bar.Position = UDim2.fromOffset(t.x, t.y)
+		bar.BackgroundColor3 = Theme.Accent
+		bar.BorderSizePixel = 0
+		bar.Parent = holder
+		Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
+	end
+
+	local centerDot = Instance.new("Frame")
+	centerDot.AnchorPoint = Vector2.new(0.5, 0.5)
+	centerDot.Size = UDim2.fromOffset(4, 4)
+	centerDot.Position = UDim2.fromOffset(8, 8)
+	centerDot.BackgroundColor3 = Theme.Accent
+	centerDot.BorderSizePixel = 0
+	centerDot.Parent = holder
+	Instance.new("UICorner", centerDot).CornerRadius = UDim.new(1, 0)
+
+	return holder
+end
+
 -- Renders the bi-incognito spy hat + glasses icon using UI elements in Theme.Accent
 local function BuildIncognitoIcon(parent)
 	local holder = Instance.new("Frame")
@@ -675,7 +725,9 @@ local function AddTab(name, iconSpec, subHeaderText)
 	IconHolder.Parent = Btn
 
 	local Icon = nil
-	if iconSpec == "incognito" then
+	if iconSpec == "crosshair" then
+		BuildCrosshairIcon(IconHolder)
+	elseif iconSpec == "incognito" then
 		BuildIncognitoIcon(IconHolder)
 	elseif iconSpec == "gear-fill" then
 		BuildGearFillIcon(IconHolder)
@@ -821,6 +873,66 @@ local function AddToggle(parent, text, default, callback)
 	return {
 		Set = function(val) SetState(val, false) end,
 		Get = function() return State end,
+	}
+end
+
+local function AddButton(parent, text, callback)
+	local Row = Instance.new("Frame")
+	Row.Size = UDim2.new(1, -6, 0, 28)
+	Row.BackgroundTransparency = 1
+	Row.ZIndex = 3
+	Row.Parent = parent
+
+	local Btn = Instance.new("TextButton")
+	Btn.Size = UDim2.new(1, 0, 0, 24)
+	Btn.Position = UDim2.new(0, 0, 0.5, -12)
+	Btn.BackgroundColor3 = Theme.ElementBg
+	Btn.Text = text
+	Btn.Font = Enum.Font.GothamMedium
+	Btn.TextSize = 11
+	Btn.TextColor3 = Theme.TextPrimary
+	Btn.AutoButtonColor = false
+	Btn.ZIndex = 3
+	Btn.Parent = Row
+
+	Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 5)
+	local Stroke = Instance.new("UIStroke", Btn)
+	Stroke.Color = Theme.Border
+	Stroke.Thickness = 1
+
+	Btn.MouseButton1Click:Connect(function()
+		PlayClickSound(1.03)
+		if callback then
+			callback()
+		end
+	end)
+
+	return Btn
+end
+
+local function AddLabelRow(parent, text)
+	local Row = Instance.new("Frame")
+	Row.Size = UDim2.new(1, -6, 0, 24)
+	Row.BackgroundTransparency = 1
+	Row.ZIndex = 3
+	Row.Parent = parent
+
+	local Label = Instance.new("TextLabel")
+	Label.Size = UDim2.new(1, -10, 1, 0)
+	Label.Position = UDim2.new(0, 10, 0, 0)
+	Label.BackgroundTransparency = 1
+	Label.Text = text
+	Label.Font = Enum.Font.GothamMedium
+	Label.TextSize = 12
+	Label.TextColor3 = Theme.TextSecondary
+	Label.TextXAlignment = Enum.TextXAlignment.Left
+	Label.ZIndex = 3
+	Label.Parent = Row
+
+	return {
+		SetText = function(newText)
+			Label.Text = tostring(newText)
+		end,
 	}
 end
 
@@ -1293,169 +1405,6 @@ local function ApplyWorldPreset(preset)
 end
 
 -- ==========================================
--- DUELING GROUNDS COMBAT MODULE (AUTO PARRY & GOD MODE)
--- ==========================================
-local DuelingCombat = {
-	AutoParryEnabled = false,
-	ParryChance = 100,
-	SmartParryWindow = false,
-	ParryNotify = false,
-	GodModeEnabled = false,
-	AutoRecoverDodge = true,
-	Stats = {
-		parried = 0,
-		dodged = 0,
-		blocked = 0,
-		missed = 0,
-	},
-}
-
-local isParryHolding = false
-local isDodgeHolding = false
-local characterController = nil
-
-pcall(function()
-	local controllersFolder = ReplicatedStorage:FindFirstChild("Controllers")
-	local controllerModule = controllersFolder and controllersFolder:FindFirstChild("CharacterController")
-	if controllerModule then
-		characterController = require(controllerModule)
-	end
-end)
-
-local function getLocalCharacterHandler()
-	if not characterController or type(characterController.GetLocalCharacterHandler) ~= "function" then
-		return nil
-	end
-	local ok, result = pcall(characterController.GetLocalCharacterHandler, characterController)
-	if ok and type(result) == "table" and result.ActionManager then
-		return result
-	end
-	return nil
-end
-
-local function holdActionState(impactId, flagField, holdField, duration)
-	local handler = getLocalCharacterHandler()
-	if not handler then
-		return
-	end
-	if flagField == "IsParrying" and handler.IsParrying == true then
-		return
-	end
-
-	local actionManager = handler.ActionManager
-	local previousValue = handler[flagField]
-	handler[flagField] = true
-
-	if flagField == "IsParrying" then
-		isParryHolding = true
-	elseif flagField == "IsDodging" then
-		isDodgeHolding = true
-	end
-
-	task.spawn(function()
-		local deadline = os.clock() + duration
-		while not scriptUnloaded do
-			RunService.Heartbeat:Wait()
-			local unresolved = actionManager
-				and actionManager.UnresolvedImpacts
-				and actionManager.UnresolvedImpacts[impactId] ~= nil
-			if (not unresolved) or os.clock() > deadline then
-				break
-			end
-		end
-
-		local currentHandler = getLocalCharacterHandler()
-		if currentHandler == handler and currentHandler[flagField] == true then
-			currentHandler[flagField] = previousValue
-		end
-
-		if flagField == "IsParrying" then
-			isParryHolding = false
-		elseif flagField == "IsDodging" then
-			isDodgeHolding = false
-		end
-	end)
-end
-
-local function triggerAutoParry(impactId, payload)
-	if not DuelingCombat.AutoParryEnabled or scriptUnloaded then
-		return
-	end
-	if type(impactId) ~= "number" and type(impactId) ~= "string" then
-		return
-	end
-	if type(payload) == "table" and payload.sourceModule == nil then
-		return
-	end
-
-	local roll = math.random() * 100
-	if DuelingCombat.ParryChance < roll then
-		DuelingCombat.Stats.missed += 1
-		return
-	end
-
-	DuelingCombat.Stats.parried += 1
-	local windowDuration = DuelingCombat.SmartParryWindow and 0.85 or 0.6
-	holdActionState(impactId, "IsParrying", "isParryHolding", windowDuration)
-
-	if DuelingCombat.ParryNotify and StarterGui then
-		pcall(function()
-			game:GetService("StarterGui"):SetCore("SendNotification", {
-				Title = "KerrHub",
-				Text = "Parried impact #" .. tostring(impactId),
-				Duration = 1.5,
-			})
-		end)
-	end
-end
-
-local function triggerGodModeDodge(impactId)
-	if not DuelingCombat.GodModeEnabled or scriptUnloaded then
-		return
-	end
-	if type(impactId) ~= "number" and type(impactId) ~= "string" then
-		return
-	end
-
-	DuelingCombat.Stats.dodged += 1
-	local recoverDuration = DuelingCombat.AutoRecoverDodge and 0.65 or 0.6
-	holdActionState(impactId, "IsDodging", "isDodgeHolding", recoverDuration)
-end
-
-task.spawn(function()
-	local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
-	local charFolder = remotesFolder and remotesFolder:FindFirstChild("PlayerCharacter")
-	local updateFolder = charFolder and charFolder:FindFirstChild("Update")
-	local registerImpact = updateFolder and updateFolder:FindFirstChild("RegisterImpact")
-	if not registerImpact and remotesFolder then
-		remotesFolder = remotesFolder:WaitForChild("PlayerCharacter", 10)
-		updateFolder = remotesFolder and remotesFolder:FindFirstChild("Update")
-		registerImpact = updateFolder and updateFolder:FindFirstChild("RegisterImpact")
-	end
-
-	if registerImpact and registerImpact:IsA("RemoteEvent") and not scriptUnloaded then
-		trackConn(registerImpact.OnClientEvent:Connect(function(impactId, payload)
-			triggerAutoParry(impactId, payload)
-			triggerGodModeDodge(impactId)
-		end))
-	end
-end)
-
-local function resetCombatSessionFlags()
-	local handler = getLocalCharacterHandler()
-	if handler then
-		if isParryHolding then
-			handler.IsParrying = nil
-		end
-		if isDodgeHolding then
-			handler.IsDodging = nil
-		end
-	end
-	isParryHolding = false
-	isDodgeHolding = false
-end
-
--- ==========================================
 -- VISUALS MODULE (SKY CHANGER)
 -- ==========================================
 local function createVisualsModule()
@@ -1488,23 +1437,172 @@ local function createVisualsModule()
 end
 
 -- ==========================================
--- SIDEBAR TABS: VISUAL (INCOGNITO), SETTING (GEAR-FILL)
+-- COMBAT MODULE (AUTO PARRY)
+-- ==========================================
+local combatState = {
+	AutoParryEnabled = false,
+	ParryChance = 100,
+	ParryNotify = false,
+	ParriedCount = 0,
+	MissedCount = 0,
+}
+
+local parryActive = false
+local activeParryToken = 0
+local CharacterController = nil
+
+pcall(function()
+	local controllers = ReplicatedStorage:FindFirstChild("Controllers")
+	local charCtrl = controllers and controllers:FindFirstChild("CharacterController")
+	if charCtrl and (charCtrl:IsA("ModuleScript")) then
+		CharacterController = require(charCtrl)
+	end
+end)
+
+local function getCharacterHandler()
+	if not CharacterController or type(CharacterController.GetLocalCharacterHandler) ~= "function" then
+		return nil
+	end
+	local ok, result = pcall(CharacterController.GetLocalCharacterHandler, CharacterController)
+	if ok and type(result) == "table" and result.ActionManager then
+		return result
+	end
+	return nil
+end
+
+local function triggerAutoParry(impactId)
+	local handler = getCharacterHandler()
+	if not handler or handler.IsParrying == true then
+		return
+	end
+
+	activeParryToken += 1
+	local token = activeParryToken
+
+	local actionManager = handler.ActionManager
+	local previousParrying = handler.IsParrying
+	handler.IsParrying = true
+	parryActive = true
+
+	task.spawn(function()
+		local deadline = os.clock() + 0.6
+
+		while (not scriptUnloaded) and activeParryToken == token do
+			RunService.Heartbeat:Wait()
+
+			local stillUnresolved = actionManager
+				and actionManager.UnresolvedImpacts
+				and actionManager.UnresolvedImpacts[impactId] ~= nil
+
+			if not stillUnresolved or os.clock() > deadline then
+				break
+			end
+		end
+
+		if activeParryToken == token then
+			local currentHandler = getCharacterHandler()
+			if currentHandler == handler and currentHandler.IsParrying == true then
+				currentHandler.IsParrying = previousParrying
+			end
+			parryActive = false
+		end
+	end)
+end
+
+local function resetParryStateOnUnload()
+	activeParryToken += 1
+	local handler = getCharacterHandler()
+	if handler and parryActive then
+		handler.IsParrying = false
+	end
+	parryActive = false
+end
+
+do
+	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+	local playerChar = remotes and remotes:FindFirstChild("PlayerCharacter")
+	local updateFolder = playerChar and playerChar:FindFirstChild("Update")
+	local registerImpact = updateFolder and updateFolder:FindFirstChild("RegisterImpact")
+
+	if registerImpact and registerImpact:IsA("RemoteEvent") then
+		trackConnection(registerImpact.OnClientEvent:Connect(function(impactId, impactMeta)
+			if scriptUnloaded or not combatState.AutoParryEnabled then
+				return
+			end
+			if type(impactId) ~= "number" and type(impactId) ~= "string" then
+				return
+			end
+
+			local validParryMeta = type(impactMeta) ~= "table" or impactMeta.sourceModule ~= nil
+			if not validParryMeta then
+				return
+			end
+
+			local roll = math.random() * 100
+			local chance = tonumber(combatState.ParryChance) or 100
+			if roll <= chance then
+				combatState.ParriedCount += 1
+				triggerAutoParry(impactId)
+			else
+				combatState.MissedCount += 1
+			end
+		end))
+	end
+end
+
+-- ==========================================
+-- SIDEBAR TABS: COMBAT (CROSSHAIR), VISUAL (INCOGNITO), SETTING (GEAR-FILL)
 -- ==========================================
 AddCategory("Main")
+local CombatPage = AddTab("Combat", "crosshair", "Combat")
 local VisualPage = AddTab("Visual", "incognito", "Visual")
 
 AddCategory("Other")
 local SettingPage = AddTab("Setting", "gear-fill", "Setting")
 
+-- Initialize Visuals Module
 local Visuals = createVisualsModule()
+
+-- ==========================================
+-- COMBAT TAB UI CONTROLS (AUTO PARRY)
+-- ==========================================
+local CombatLeft, CombatRight = CreatePageColumns(CombatPage)
+
+AddSectionHeader(CombatLeft, "Auto Parry")
+AddToggle(CombatLeft, "Enable Auto Parry", false, function(v)
+	combatState.AutoParryEnabled = v and true or false
+	if not combatState.AutoParryEnabled then
+		resetParryStateOnUnload()
+	end
+end)
+
+AddSlider(CombatLeft, "Parry Chance", 1, 100, 100, 0, "%", function(v)
+	combatState.ParryChance = v
+end)
+
+AddToggle(CombatLeft, "Parry Notifications", false, function(v)
+	combatState.ParryNotify = v and true or false
+end)
+
+AddSectionHeader(CombatRight, "Session")
+local ParriedCounterLabel = AddLabelRow(CombatRight, "Parried: 0")
+local MissedCounterLabel = AddLabelRow(CombatRight, "Missed: 0")
+
+AddButton(CombatRight, "Reset Counter", function()
+	combatState.ParriedCount = 0
+	combatState.MissedCount = 0
+	ParriedCounterLabel.SetText("Parried: 0")
+	MissedCounterLabel.SetText("Missed: 0")
+end)
 
 -- ==========================================
 -- VISUAL TAB UI CONTROLS
 -- ==========================================
 local VisualLeft, VisualRight = CreatePageColumns(VisualPage)
 
-AddSectionHeader(VisualLeft, "World")
-AddToggle(VisualLeft, "Sky Changer", false, function(v)
+AddSectionHeader(VisualLeft, "Visuals")
+AddSectionHeader(VisualRight, "World")
+AddToggle(VisualRight, "Sky Changer", false, function(v)
 	Visuals.SetSkyChanger(v)
 end)
 
@@ -1543,6 +1641,8 @@ AddDropdown(SetRight, "Profile", { "Default", "Profile 1", "Profile 2" }, "Defau
 -- ==========================================
 -- RENDERSTEPPED LOGIC
 -- ==========================================
+local lastCounterUpdate = 0
+
 trackConn(RunService.RenderStepped:Connect(function(dt)
 	if scriptUnloaded then return end
 
@@ -1559,11 +1659,18 @@ trackConn(RunService.RenderStepped:Connect(function(dt)
 			end
 		end
 	end
+
+	lastCounterUpdate += dt
+	if lastCounterUpdate >= 0.25 then
+		lastCounterUpdate = 0
+		ParriedCounterLabel.SetText("Parried: " .. tostring(combatState.ParriedCount))
+		MissedCounterLabel.SetText("Missed: " .. tostring(combatState.MissedCount))
+	end
 end))
 
 ScreenGui.Destroying:Connect(function()
 	scriptUnloaded = true
-	resetCombatSessionFlags()
+	resetParryStateOnUnload()
 	if ClickSound then
 		pcall(function() ClickSound:Destroy() end)
 		ClickSound = nil
