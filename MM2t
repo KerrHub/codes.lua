@@ -339,7 +339,7 @@ do
 
 	local tbl2 = {
 		Title = "KERR HUB",
-		Icon = "rbxassetid://114785184575375",
+		Icon = "rbxassetid://122232323296224",
 		Author = "Murder Mystery 2",
 		Folder = "FVLV2",
 		Background = "rbxassetid://114769462880862",
@@ -600,7 +600,7 @@ local color = Color3.fromHex
 
 obj3:EditOpenButton({
 	Title = "KERR HUB",
-	Icon = "rbxassetid://103877612231883",
+	Icon = "rbxassetid://122232323296224",
 	CornerRadius = UDim.new(0, 16),
 	StrokeThickness = 2,
 	Color = ColorSequence.new(Color3.fromHex("#14532d"), color("#4ade80")),
@@ -14550,5 +14550,5 @@ list2.notifyNow({
 	Title = "KERR HUB",
 	Content = "Loaded. G toggles the window.",
 	Duration = 10,
-	Icon = "rbxassetid://114785184575375",
+	Icon = "rbxassetid://122232323296224",
 })
