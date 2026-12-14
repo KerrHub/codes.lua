@@ -79,11 +79,11 @@ do
 end
 
 local window = Rayfield:CreateWindow({
-    name = "Anime Dice",
-    subtitle = "v1.6 | Perfectus",
+    name = "KERR HUB",
+    subtitle = "v2.0 | Perfectus",
     sidebarLayout = true,
     theme = "default",
-    icon = "rbxassetid://100284944801383",
+    icon = "rbxassetid://84344275614894",
     configuration = {
         autoSave = false,
         autoLoad = false,
