@@ -90,7 +90,7 @@ do
 	local Window = WindUI:CreateWindow({
 		Title = gradient("Kerr hub [OPEN SOURCE]", Color3.fromHex("#001e80"), Color3.fromHex("#ffea00")),
 		Icon = "rbxassetid://114785184575375",
-		Author = gradient("BorutoDEV", Color3.fromHex("#1bf2b2"), Color3.fromHex("#1bcbf2")),
+		Author = gradient("Biyxznd", Color3.fromHex("#1bf2b2"), Color3.fromHex("#1bcbf2")),
 		Folder = "MM2WindUI",
 		Size = UDim2.fromOffset(350, 400),
 		Transparent = true,
