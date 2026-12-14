@@ -2402,7 +2402,7 @@ Features:
 	});
 	
 	Tabs.SocialsTab:Paragraph({
-		Title = "BorutoDEV Made This Script",
+		Title = "Biyxznd Made This Script",
 		Desc = "Please follow me on Roblox and subscribe to my YouTube channel! Your support helps me make more scripts.\n(Please follow me in the description lol idk)",
 		Image = "rbxassetid://114785184575375",
 		ImageSize = 64
