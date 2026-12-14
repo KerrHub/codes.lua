@@ -5,9 +5,9 @@
 task.defer(function()
 	pcall(function()
 		game:GetService("StarterGui"):SetCore("SendNotification", {
-			Title = "Foxname",
+			Title = "kerrhub",
 			Text = "Script is loading. This may take a few seconds...",
-			Icon = "rbxassetid://133245078123989",
+			Icon = "rbxassetid://76547205944301",
 			Duration = 5,
 		})
 	end)
