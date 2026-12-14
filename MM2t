@@ -302,7 +302,7 @@ end]]
 end
 
 obj2:AddTheme({
-	Name = "F$VL",
+	Name = "KERR",
 	Background = obj2:Gradient({
 		["0"] = { Color = Color3.fromHex("#0e1511"), Transparency = 0.12 },
 		["100"] = { Color = Color3.fromHex("#0e1511"), Transparency = 0.12 },
@@ -330,7 +330,7 @@ obj2:AddTheme({
 	ElementBackgroundTransparency = 0.3,
 })
 
-obj2:SetTheme("F$VL")
+obj2:SetTheme("KERR")
 local obj3
 
 do
@@ -634,8 +634,8 @@ list2 = {
 	hudPos = {},
 	cfgSnapshot = nil,
 	cfgWiped = false,
-	hudDir = "WindUI/FVLV2/hud",
-	hudFile = "WindUI/FVLV2/hud/autosave.json",
+	hudDir = "WindUI/KERR1/hud",
+	hudFile = "WindUI/KERR1/hud/autosave.json",
 }
 
 pcall(function()
@@ -1372,7 +1372,7 @@ list2.card = function(flag15)
 end
 
 list2.farewell = function()
-	if _G.__FVLReloading then
+	if _G.__KERReloading then
 		return
 	end
 
@@ -1437,16 +1437,16 @@ pcall(function()
 		return
 	end
 
-	if isfile("WindUI/FVLV2/config/fvl_hud.json") then
+	if isfile("WindUI/KERR1/config/fvl_hud.json") then
 		if writefile and not isfile(list2.hudFile) then
-			writefile(list2.hudFile, readfile("WindUI/FVLV2/config/fvl_hud.json"))
+			writefile(list2.hudFile, readfile("WindUI/KERR/config/fvl_hud.json"))
 		end
 
-		delfile("WindUI/FVLV2/config/fvl_hud.json")
+		delfile("WindUI/KERR1/config/fvl_hud.json")
 	end
 
 	if listfiles then
-		for _, listfile in ipairs(listfiles("WindUI/FVLV2/config")) do
+		for _, listfile in ipairs(listfiles("WindUI/KERR1/config")) do
 			local match = tostring(listfile):match("[^/\\]+$") or ""
 
 			if match:match("^fvl_hud") then
