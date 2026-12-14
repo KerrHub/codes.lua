@@ -190,7 +190,7 @@ do
 	
 	Tabs.MainTab:Paragraph({
 		Title = "MM2 Script v2.0 FIXED",
-		Desc = "Welcome to BorutoDEV's Murder Mystery 2 Script!\n\nPress Ctrl+M to toggle the script on/off.\nAll features are organized by role tabs.",
+		Desc = "Welcome to Biyxznd's Murder Mystery 2 Script!\n\nPress Ctrl+M to toggle the script on/off.\nAll features are organized by role tabs.",
 		Image = "rbxassetid://114785184575375",
 		ImageSize = 48
 	});
