@@ -1,13 +1,13 @@
 --!strict
 -- Jump To Steal Baddies! (PlaceId: 121362092826008)
--- Powered by WindUI | Includes Rebirth & Index Support
+-- Fixed Teleport Engine + WindUI + Rebirth & Index Support
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local EXPECTED_PLACE_ID = 121362092826008
-local ALLOW_OTHER_PLACES = false -- Set true only if testing on a mirror/test place
+local ALLOW_OTHER_PLACES = true -- Kept true so you can test immediately even on place/subplace variants
 
 if not ALLOW_OTHER_PLACES and game.PlaceId ~= EXPECTED_PLACE_ID then
 	warn(string.format("[StealBaddies] Wrong PlaceId (%d). Expected %d.", game.PlaceId, EXPECTED_PLACE_ID))
@@ -49,22 +49,27 @@ local State = {
 	LastTriggerReason = "None yet",
 	PickupCount = 0,
 	DetectorState = "Idle",
-	SelectedLuckyName = nil :: string?,
+	SelectedTargetLabel = nil :: string?,
 	RebirthAttempts = 0,
 	LastRebirthTarget = "None yet",
 	IndexStatusText = "Scanning index data...",
+	LastTpInfo = "None yet",
 }
 
-type LuckyEntry = {
+type ScanTarget = {
+	Label: string,
 	Name: string,
 	CFrame: CFrame,
 	Distance: number,
-	Source: Instance,
+	Prompt: ProximityPrompt?,
+	Click: ClickDetector?,
+	Kind: string,
 }
 
-local latestLuckyList: { LuckyEntry } = {}
+local latestTargets: { ScanTarget } = {}
 local pickupStatusParagraph: any = nil
-local luckyDropdown: any = nil
+local tpStatusParagraph: any = nil
+local targetDropdown: any = nil
 local rebirthStatusParagraph: any = nil
 local indexStatusParagraph: any = nil
 
@@ -86,6 +91,20 @@ local function refreshPickupParagraph()
 				State.DetectorState,
 				State.PickupCount,
 				State.LastTriggerReason
+			))
+		end)
+	end
+end
+
+local function refreshTpParagraph()
+	if tpStatusParagraph and tpStatusParagraph.SetDesc then
+		pcall(function()
+			local hasBase = State.SavedBaseCFrame ~= nil and "Saved" or "Auto/Unsaved"
+			tpStatusParagraph:SetDesc(string.format(
+				"Base: %s  |  Targets Found: %d\nLast TP: %s",
+				hasBase,
+				#latestTargets,
+				State.LastTpInfo
 			))
 		end)
 	end
@@ -158,8 +177,8 @@ local function applyMovement(hum: Humanoid)
 	end
 end
 
-local function nameMatches(obj: Instance, keywords: { string }): boolean
-	local lower = string.lower(obj.Name)
+local function textMatches(str: string, keywords: { string }): boolean
+	local lower = string.lower(str)
 	for _, kw in ipairs(keywords) do
 		if string.find(lower, kw, 1, true) then
 			return true
@@ -168,36 +187,98 @@ local function nameMatches(obj: Instance, keywords: { string }): boolean
 	return false
 end
 
-local function getInstanceCFrame(inst: Instance): CFrame?
+local function nameMatches(obj: Instance, keywords: { string }): boolean
+	return textMatches(obj.Name, keywords)
+end
+
+-- Resolve a real world CFrame from any instance, prompt, click detector, or UI adornee
+local function resolveCFrame(inst: Instance?): CFrame?
+	if not inst then
+		return nil
+	end
+
 	if inst:IsA("BasePart") then
 		return inst.CFrame
 	elseif inst:IsA("Model") then
 		if inst.PrimaryPart then
 			return inst.PrimaryPart.CFrame
 		end
+		local ok, cf = pcall(function()
+			return inst:GetPivot()
+		end)
+		if ok and typeof(cf) == "CFrame" then
+			return cf
+		end
 		local part = inst:FindFirstChildWhichIsA("BasePart", true)
 		return part and part.CFrame or nil
 	elseif inst:IsA("Attachment") then
 		return inst.WorldCFrame
-	else
-		local parentPart = inst.Parent and inst.Parent:FindFirstChildWhichIsA("BasePart", true)
-		return parentPart and parentPart.CFrame or nil
+	elseif inst:IsA("ProximityPrompt") then
+		local parent = inst.Parent
+		if parent and parent:IsA("Attachment") then
+			return parent.WorldCFrame
+		end
+		if parent and parent:IsA("BasePart") then
+			return parent.CFrame
+		end
+		if parent and parent:IsA("Model") then
+			return resolveCFrame(parent)
+		end
+		return resolveCFrame(parent and parent.Parent or nil)
+	elseif inst:IsA("ClickDetector") then
+		local parent = inst.Parent
+		if parent and parent:IsA("BasePart") then
+			return parent.CFrame
+		end
+		if parent and parent:IsA("Model") then
+			return resolveCFrame(parent)
+		end
+	elseif inst:IsA("BillboardGui") or inst:IsA("SurfaceGui") then
+		local adornee = (inst :: any).Adornee
+		if typeof(adornee) == "Instance" then
+			return resolveCFrame(adornee)
+		end
+		return resolveCFrame(inst.Parent)
 	end
+
+	return resolveCFrame(inst.Parent)
 end
 
-local function teleportToCFrame(targetCF: CFrame, yOffset: number?)
-	local char, _, root = getCharacterParts()
-	if not char or not root then
+-- Reliable teleport that handles root positioning, velocity reset, and brief physics stabilization
+local function teleportToCFrame(targetCF: CFrame, yOffset: number?): boolean
+	local char, hum, root = getCharacterParts()
+	if not char or not hum or not root then
 		return false
 	end
-	local offset = yOffset or 4
-	local destination = targetCF + Vector3.new(0, offset, 0)
-	State.SuppressPickupUntil = os.clock() + 0.55
+
+	local offset = yOffset or 3.5
+	local destination = CFrame.new(targetCF.Position + Vector3.new(0, offset, 0)) * targetCF.Rotation
+	State.SuppressPickupUntil = os.clock() + 0.65
+
+	local wasAnchored = root.Anchored
 	pcall(function()
+		root.Anchored = true
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
 		char:PivotTo(destination)
+		root.CFrame = destination
 	end)
-	root.AssemblyLinearVelocity = Vector3.zero
-	root.AssemblyAngularVelocity = Vector3.zero
+
+	task.wait(0.05)
+
+	pcall(function()
+		root.Anchored = wasAnchored
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+	end)
+
+	local _, _, afterRoot = getCharacterParts()
+	if afterRoot then
+		local distAfter = (afterRoot.Position - destination.Position).Magnitude
+		State.LastTpInfo = string.format("Moved (err %.1f st)", distAfter)
+	end
+
+	refreshTpParagraph()
 	return true
 end
 
@@ -213,7 +294,7 @@ local function findBaseCFrame(): CFrame?
 	for _, desc in ipairs(workspace:GetDescendants()) do
 		local lower = string.lower(desc.Name)
 		if nameMatches(desc, baseKeywords) and (string.find(lower, playerLower, 1, true) or desc:GetAttribute("Owner") == LocalPlayer.Name) then
-			local cf = getInstanceCFrame(desc)
+			local cf = resolveCFrame(desc)
 			if cf then
 				State.SavedBaseCFrame = cf
 				return cf
@@ -223,7 +304,7 @@ local function findBaseCFrame(): CFrame?
 
 	for _, desc in ipairs(workspace:GetDescendants()) do
 		if nameMatches(desc, { "base", "home", "spawn" }) then
-			local cf = getInstanceCFrame(desc)
+			local cf = resolveCFrame(desc)
 			if cf then
 				return cf
 			end
@@ -237,27 +318,45 @@ local function saveCurrentAsBase()
 	local _, _, root = getCharacterParts()
 	if root then
 		State.SavedBaseCFrame = root.CFrame
+		State.LastTpInfo = "Base CFrame saved"
 		setDetectorStatus("Base Saved", "Manual base point")
-		notify("Base Saved", "Saved current position as base.")
+		refreshTpParagraph()
+		notify("Base Saved", "Saved your current standing spot as Base.")
+	else
+		notify("Base Save Failed", "Character not spawned yet.")
 	end
 end
 
-local function triggerNearbyInteractions(radius: number)
+local function triggerTargetInteraction(target: ScanTarget?, radius: number?)
 	local _, _, root = getCharacterParts()
 	if not root then
 		return
 	end
-	local r = radius or 18
+
+	if target then
+		if target.Prompt then
+			pcall(function()
+				fireproximityprompt(target.Prompt)
+			end)
+		end
+		if target.Click then
+			pcall(function()
+				fireclickdetector(target.Click)
+			end)
+		end
+	end
+
+	local r = radius or 22
 	for _, desc in ipairs(workspace:GetDescendants()) do
 		if desc:IsA("ProximityPrompt") then
-			local cf = getInstanceCFrame(desc)
+			local cf = resolveCFrame(desc)
 			if cf and (cf.Position - root.Position).Magnitude <= r then
 				pcall(function()
 					fireproximityprompt(desc)
 				end)
 			end
 		elseif desc:IsA("ClickDetector") then
-			local cf = getInstanceCFrame(desc)
+			local cf = resolveCFrame(desc)
 			if cf and (cf.Position - root.Position).Magnitude <= r then
 				pcall(function()
 					fireclickdetector(desc)
@@ -270,21 +369,172 @@ end
 local function returnToBase(): boolean
 	local baseCF = findBaseCFrame()
 	if not baseCF then
+		State.LastTpInfo = "No base found"
 		setDetectorStatus("No Base", "Base CFrame not found")
-		notify("Return Failed", "Could not detect base location. Stand on base and save it.")
+		refreshTpParagraph()
+		notify("Return Failed", "Stand on your base and tap 'Set Current Pos as Base'.")
 		return false
 	end
+
 	setDetectorStatus("Returning")
 	State.LastReturnTime = os.clock()
-	local ok = teleportToCFrame(baseCF, 4)
+	local ok = teleportToCFrame(baseCF, 3.5)
 	if ok then
+		State.LastTpInfo = "Returned to Base"
 		task.wait(0.12)
-		triggerNearbyInteractions(18)
+		triggerTargetInteraction(nil, 20)
 		setDetectorStatus("Returned")
+		refreshTpParagraph()
 	else
+		State.LastTpInfo = "Return failed"
 		setDetectorStatus("TP Failed")
+		refreshTpParagraph()
 	end
 	return ok
+end
+
+-- Broad World Target Scanner (matches names, prompt text, and visible labels like "Lucky Block" / "Miku")
+local targetKeywords = { "lucky", "block", "baddie", "miku", "crate", "mystery", "drop", "gift", "steal", "grab" }
+local ignoreKeywords = { "script", "gui", "button", "frame", "sound", "effect", "particle", "tween", "camera", "lighting" }
+
+local function scanTargets(): { ScanTarget }
+	local results: { ScanTarget } = {}
+	local seenPositions: { Vector3 } = {}
+	local _, _, root = getCharacterParts()
+	local origin = root and root.Position or Vector3.zero
+
+	local function isDuplicate(pos: Vector3): boolean
+		for _, prev in ipairs(seenPositions) do
+			if (pos - prev).Magnitude < 3.5 then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function addCandidate(cf: CFrame?, rawName: string, kind: string, prompt: ProximityPrompt?, click: ClickDetector?)
+		if not cf then
+			return
+		end
+		if isDuplicate(cf.Position) then
+			return
+		end
+		table.insert(seenPositions, cf.Position)
+		local dist = math.floor((cf.Position - origin).Magnitude)
+		local cleanName = rawName ~= "" and rawName or kind
+		table.insert(results, {
+			Label = string.format("%s [%d]", cleanName, dist),
+			Name = cleanName,
+			CFrame = cf,
+			Distance = dist,
+			Prompt = prompt,
+			Click = click,
+			Kind = kind,
+		})
+	end
+
+	-- 1. Check ProximityPrompts & ClickDetectors first (most reliable for grab/buy targets like Miku / Lucky Blocks)
+	for _, desc in ipairs(workspace:GetDescendants()) do
+		if desc:IsA("ProximityPrompt") then
+			local parentName = desc.Parent and desc.Parent.Name or desc.Name
+			local combinedText = table.concat({
+				desc.Name,
+				desc.ActionText,
+				desc.ObjectText,
+				parentName,
+				desc.Parent and desc.Parent.Parent and desc.Parent.Parent.Name or "",
+			}, " ")
+			if textMatches(combinedText, targetKeywords) then
+				local title = desc.ObjectText ~= "" and desc.ObjectText or (desc.ActionText ~= "" and desc.ActionText or parentName)
+				addCandidate(resolveCFrame(desc), title, "Prompt", desc, nil)
+			end
+		elseif desc:IsA("ClickDetector") then
+			local parentName = desc.Parent and desc.Parent.Name or desc.Name
+			local combinedText = table.concat({
+				desc.Name,
+				parentName,
+				desc.Parent and desc.Parent.Parent and desc.Parent.Parent.Name or "",
+			}, " ")
+			if textMatches(combinedText, targetKeywords) then
+				addCandidate(resolveCFrame(desc), parentName, "Click", nil, desc)
+			end
+		end
+	end
+
+	-- 2. Check TextLabels / BillboardGuis in workspace (catches "Grab a Lucky Block", "Miku", etc.)
+	for _, desc in ipairs(workspace:GetDescendants()) do
+		if desc:IsA("TextLabel") or desc:IsA("TextButton") then
+			if textMatches(desc.Text, targetKeywords) then
+				local cf = resolveCFrame(desc)
+				local cleanText = string.gsub(desc.Text, "%s+", " ")
+				addCandidate(cf, cleanText, "Sign", nil, nil)
+			end
+		end
+	end
+
+	-- 3. Check BaseParts and Models in workspace
+	for _, desc in ipairs(workspace:GetDescendants()) do
+		if nameMatches(desc, ignoreKeywords) then
+			continue
+		end
+		if (desc:IsA("BasePart") or desc:IsA("Model")) and nameMatches(desc, targetKeywords) then
+			local prompt = desc:FindFirstChildWhichIsA("ProximityPrompt", true)
+			local click = desc:FindFirstChildWhichIsA("ClickDetector", true)
+			addCandidate(resolveCFrame(desc), desc.Name, desc.ClassName, prompt, click)
+		end
+	end
+
+	table.sort(results, function(a: ScanTarget, b: ScanTarget)
+		return a.Distance < b.Distance
+	end)
+
+	latestTargets = results
+	refreshTpParagraph()
+	return results
+end
+
+local function executeTargetTeleport(target: ScanTarget): boolean
+	local ok = teleportToCFrame(target.CFrame, 3.5)
+	if ok then
+		State.LastTpInfo = string.format("TP -> %s (%d st)", target.Name, target.Distance)
+		refreshTpParagraph()
+		task.wait(0.12)
+		triggerTargetInteraction(target, 22)
+	end
+	return ok
+end
+
+local function teleportToNearestTarget(): boolean
+	local list = scanTargets()
+	if #list == 0 then
+		State.LastTpInfo = "0 targets found"
+		refreshTpParagraph()
+		notify("No Targets Found", "Could not detect Lucky Blocks or Baddies in workspace.")
+		return false
+	end
+	return executeTargetTeleport(list[1])
+end
+
+local function teleportToSelectedTarget(): boolean
+	local list = #latestTargets > 0 and latestTargets or scanTargets()
+	if #list == 0 then
+		State.LastTpInfo = "0 targets found"
+		refreshTpParagraph()
+		notify("No Targets Found", "No targets detected.")
+		return false
+	end
+
+	local chosen: ScanTarget? = nil
+	if State.SelectedTargetLabel then
+		for _, item in ipairs(list) do
+			if item.Label == State.SelectedTargetLabel or item.Name == State.SelectedTargetLabel then
+				chosen = item
+				break
+			end
+		end
+	end
+
+	return executeTargetTeleport(chosen or list[1])
 end
 
 -- Rebirth Helpers
@@ -316,7 +566,7 @@ local function triggerRebirthOnce(silent: boolean?): boolean
 	if root then
 		for _, desc in ipairs(workspace:GetDescendants()) do
 			if (desc:IsA("ProximityPrompt") or desc:IsA("ClickDetector")) and (nameMatches(desc, rebirthKeywords) or (desc.Parent and nameMatches(desc.Parent, rebirthKeywords))) then
-				local cf = getInstanceCFrame(desc)
+				local cf = resolveCFrame(desc)
 				if cf and (cf.Position - root.Position).Magnitude <= 35 then
 					targetName = desc.Parent and desc.Parent.Name or desc.Name
 					if desc:IsA("ProximityPrompt") then
@@ -352,14 +602,16 @@ end
 local function teleportToRebirthPad(): boolean
 	for _, desc in ipairs(workspace:GetDescendants()) do
 		if nameMatches(desc, rebirthKeywords) and (desc:IsA("BasePart") or desc:IsA("Model") or desc:IsA("ProximityPrompt") or desc:IsA("ClickDetector")) then
-			local cf = getInstanceCFrame(desc)
+			local cf = resolveCFrame(desc)
 			if cf then
-				local ok = teleportToCFrame(cf, 4)
+				local ok = teleportToCFrame(cf, 3.5)
 				if ok then
 					State.LastRebirthTarget = desc.Name
+					State.LastTpInfo = "TP -> " .. desc.Name
 					refreshRebirthParagraph()
+					refreshTpParagraph()
 					task.wait(0.15)
-					triggerNearbyInteractions(20)
+					triggerTargetInteraction(nil, 20)
 					notify("Rebirth Pad", "Teleported to " .. desc.Name, 2.5)
 					return true
 				end
@@ -399,7 +651,6 @@ local function getDiscoveredMap(): ({ [string]: boolean }, number, number)
 		end
 	end
 
-	-- Fallback: inspect PlayerGui index frames if data folders are server-side only
 	if totalCount == 0 then
 		local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
 		if playerGui then
@@ -483,74 +734,8 @@ local function claimIndexRewardsOnce(silent: boolean?)
 	end
 end
 
--- Lucky Block / Baddie Scanner
-local function scanLuckyBlocks(): { LuckyEntry }
-	local results: { LuckyEntry } = {}
-	local seenPositions: { Vector3 } = {}
-	local _, _, root = getCharacterParts()
-	local origin = root and root.Position or Vector3.zero
-
-	local luckyKeywords = { "lucky", "block", "baddie", "crate", "mystery", "drop", "gift" }
-	local ignoreKeywords = { "script", "gui", "button", "label", "sound", "effect", "particle" }
-
-	local function isDuplicate(pos: Vector3): boolean
-		for _, prev in ipairs(seenPositions) do
-			if (pos - prev).Magnitude < 4.5 then
-				return true
-			end
-		end
-		return false
-	end
-
-	for _, desc in ipairs(workspace:GetDescendants()) do
-		if nameMatches(desc, ignoreKeywords) then
-			continue
-		end
-		if nameMatches(desc, luckyKeywords) and (desc:IsA("BasePart") or desc:IsA("Model") or desc:IsA("ProximityPrompt") or desc:IsA("ClickDetector")) then
-			local cf = getInstanceCFrame(desc)
-			if cf and not isDuplicate(cf.Position) then
-				table.insert(seenPositions, cf.Position)
-				local dist = math.floor((cf.Position - origin).Magnitude)
-				local displayName = desc.Name
-				if desc:IsA("ProximityPrompt") or desc:IsA("ClickDetector") then
-					if desc.Parent then
-						displayName = desc.Parent.Name
-					end
-				end
-				table.insert(results, {
-					Name = displayName,
-					CFrame = cf,
-					Distance = dist,
-					Source = desc,
-				})
-			end
-		end
-	end
-
-	table.sort(results, function(a: LuckyEntry, b: LuckyEntry)
-		return a.Distance < b.Distance
-	end)
-
-	latestLuckyList = results
-	return results
-end
-
-local function teleportToNearestLuckyBlock(): boolean
-	local list = scanLuckyBlocks()
-	if #list == 0 then
-		notify("No Lucky Blocks", "No matching Lucky Blocks or Baddies found nearby.")
-		return false
-	end
-	local ok = teleportToCFrame(list[1].CFrame, 4)
-	if ok then
-		task.wait(0.12)
-		triggerNearbyInteractions(20)
-	end
-	return ok
-end
-
 local function teleportToMissingIndexBaddie(): boolean
-	local list = scanLuckyBlocks()
+	local list = scanTargets()
 	if #list == 0 then
 		notify("Index Scan", "No live Baddies or Lucky Blocks found in workspace.")
 		return false
@@ -560,45 +745,15 @@ local function teleportToMissingIndexBaddie(): boolean
 	for _, entry in ipairs(list) do
 		local lower = string.lower(entry.Name)
 		if not discovered[lower] then
-			local ok = teleportToCFrame(entry.CFrame, 4)
+			local ok = executeTargetTeleport(entry)
 			if ok then
-				task.wait(0.12)
-				triggerNearbyInteractions(20)
-				notify("Index Target", "Teleported to unindexed target: " .. entry.Name, 2.5)
+				notify("Index Target", "Teleported to: " .. entry.Name, 2.5)
 				return true
 			end
 		end
 	end
 
-	notify("Index Scan", "All visible targets already appear indexed—teleporting to nearest.")
-	return teleportToNearestLuckyBlock()
-end
-
-local function teleportToSelectedLuckyBlock(): boolean
-	local list = #latestLuckyList > 0 and latestLuckyList or scanLuckyBlocks()
-	if #list == 0 then
-		notify("No Lucky Blocks", "No live Lucky Blocks detected.")
-		return false
-	end
-
-	local chosen: LuckyEntry? = nil
-	if State.SelectedLuckyName then
-		for _, item in ipairs(list) do
-			local label = string.format("%s [%d]", item.Name, item.Distance)
-			if label == State.SelectedLuckyName or item.Name == State.SelectedLuckyName then
-				chosen = item
-				break
-			end
-		end
-	end
-
-	local target = chosen or list[1]
-	local ok = teleportToCFrame(target.CFrame, 4)
-	if ok then
-		task.wait(0.12)
-		triggerNearbyInteractions(20)
-	end
-	return ok
+	return executeTargetTeleport(list[1])
 end
 
 -- Automatic Return-to-Base Pickup Detector
@@ -644,12 +799,10 @@ local function notifyPickupDetected(reason: string)
 	end)
 end
 
-local pickupKeywords = { "baddie", "lucky", "block", "steal", "carry", "stolen", "crate", "mystery" }
-
 local function hookCharacterPickupSignals(char: Model)
 	char.ChildAdded:Connect(function(child: Instance)
 		if child:IsA("Tool") or child:IsA("Model") or child:IsA("Accessory") or child:IsA("WeldConstraint") then
-			if nameMatches(child, pickupKeywords) or child:IsA("Tool") then
+			if nameMatches(child, targetKeywords) or child:IsA("Tool") then
 				notifyPickupDetected("Char+" .. child.Name)
 			end
 		end
@@ -666,7 +819,7 @@ end
 
 local function hookPlayerPickupSignals()
 	LocalPlayer.AttributeChanged:Connect(function(attrName: string)
-		if nameMatches({ Name = attrName } :: any, pickupKeywords) then
+		if textMatches(attrName, targetKeywords) then
 			notifyPickupDetected("PlrAttr:" .. attrName)
 		end
 	end)
@@ -715,6 +868,7 @@ local function onCharacterAdded(char: Model)
 	local root = char:WaitForChild("HumanoidRootPart", 10) :: BasePart?
 	if root and not State.SavedBaseCFrame then
 		State.SavedBaseCFrame = root.CFrame
+		refreshTpParagraph()
 	end
 
 	hum.Died:Connect(function()
@@ -760,13 +914,13 @@ task.spawn(function()
 		end
 		hum.Jump = true
 
-		local r = 18
+		local r = 20
 		for _, desc in ipairs(workspace:GetDescendants()) do
 			if desc:IsA("ProximityPrompt") or desc:IsA("ClickDetector") then
-				local cf = getInstanceCFrame(desc)
+				local cf = resolveCFrame(desc)
 				if cf and (cf.Position - root.Position).Magnitude <= r then
 					local parentName = desc.Parent and desc.Parent.Name or ""
-					local matched = nameMatches(desc, pickupKeywords) or (desc.Parent and nameMatches(desc.Parent, pickupKeywords))
+					local matched = nameMatches(desc, targetKeywords) or (desc.Parent and nameMatches(desc.Parent, targetKeywords))
 					if desc:IsA("ProximityPrompt") then
 						pcall(function()
 							fireproximityprompt(desc)
@@ -785,21 +939,21 @@ task.spawn(function()
 	end
 end)
 
--- TP Lucky Block -> Grab -> Return Base Loop
+-- TP Target -> Grab -> Return Base Loop
 task.spawn(function()
 	while true do
-		task.wait(1.3)
+		task.wait(1.4)
 		if not State.TpReturnLoop then
 			continue
 		end
 		if not State.SavedBaseCFrame then
 			saveCurrentAsBase()
 		end
-		local jumpedToBlock = teleportToNearestLuckyBlock()
-		if jumpedToBlock then
-			task.wait(0.35)
-			triggerNearbyInteractions(22)
-			task.wait(0.25)
+		local jumped = teleportToNearestTarget()
+		if jumped then
+			task.wait(0.4)
+			triggerTargetInteraction(nil, 22)
+			task.wait(0.3)
 			returnToBase()
 		end
 	end
@@ -898,6 +1052,11 @@ MainTab:Toggle({
 -- Teleports Tab
 TpTab:Section({ Title = "Base & Targets" })
 
+tpStatusParagraph = TpTab:Paragraph({
+	Title = "Teleport Diagnostics",
+	Desc = "Base: Auto/Unsaved  |  Targets Found: 0\nLast TP: None yet",
+})
+
 TpTab:Button({
 	Title = "Instant Return to Base",
 	Callback = function()
@@ -913,20 +1072,20 @@ TpTab:Button({
 })
 
 TpTab:Button({
-	Title = "TP Nearest Lucky Block",
+	Title = "TP Nearest Lucky Block / Baddie",
 	Callback = function()
-		teleportToNearestLuckyBlock()
+		teleportToNearestTarget()
 	end,
 })
 
 -- Lucky Blocks Tab
-LuckyTab:Section({ Title = "Live Lucky Block Scanner" })
+LuckyTab:Section({ Title = "Live Target Scanner" })
 
-local function buildLuckyOptions(): { string }
-	local list = scanLuckyBlocks()
+local function buildTargetOptions(): { string }
+	local list = scanTargets()
 	local options: { string } = {}
-	for i = 1, math.min(#list, 15) do
-		table.insert(options, string.format("%s [%d]", list[i].Name, list[i].Distance))
+	for i = 1, math.min(#list, 20) do
+		table.insert(options, list[i].Label)
 	end
 	if #options == 0 then
 		table.insert(options, "None Detected")
@@ -934,46 +1093,46 @@ local function buildLuckyOptions(): { string }
 	return options
 end
 
-local initialOptions = buildLuckyOptions()
-State.SelectedLuckyName = initialOptions[1]
+local initialOptions = buildTargetOptions()
+State.SelectedTargetLabel = initialOptions[1]
 
-luckyDropdown = LuckyTab:Dropdown({
-	Title = "Detected Lucky Blocks",
+targetDropdown = LuckyTab:Dropdown({
+	Title = "Detected Lucky Blocks / Baddies",
 	Values = initialOptions,
 	Value = initialOptions[1],
 	Callback = function(selected)
-		State.SelectedLuckyName = tostring(selected)
+		State.SelectedTargetLabel = tostring(selected)
 	end,
 })
 
 LuckyTab:Button({
-	Title = "Refresh Live Lucky Blocks",
+	Title = "Refresh Live Targets",
 	Callback = function()
-		local opts = buildLuckyOptions()
-		State.SelectedLuckyName = opts[1]
-		if luckyDropdown and luckyDropdown.Refresh then
+		local opts = buildTargetOptions()
+		State.SelectedTargetLabel = opts[1]
+		if targetDropdown and targetDropdown.Refresh then
 			pcall(function()
-				luckyDropdown:Refresh(opts)
+				targetDropdown:Refresh(opts)
 			end)
 		end
-		notify("Lucky Scan", string.format("Found %d target(s).", #latestLuckyList))
+		notify("Target Scan", string.format("Found %d target(s).", #latestTargets))
 	end,
 })
 
 LuckyTab:Button({
-	Title = "Teleport to Selected Lucky Block",
+	Title = "Teleport to Selected Target",
 	Callback = function()
-		teleportToSelectedLuckyBlock()
+		teleportToSelectedTarget()
 	end,
 })
 
 task.spawn(function()
 	while true do
 		task.wait(2.5)
-		local opts = buildLuckyOptions()
-		if luckyDropdown and luckyDropdown.Refresh then
+		local opts = buildTargetOptions()
+		if targetDropdown and targetDropdown.Refresh then
 			pcall(function()
-				luckyDropdown:Refresh(opts)
+				targetDropdown:Refresh(opts)
 			end)
 		end
 	end
@@ -1107,6 +1266,7 @@ MoveTab:Toggle({
 	end,
 })
 
+scanTargets()
 updateIndexOverview()
 MainTab:Select()
-notify("Jump To Steal Baddies!", "WindUI loaded with Rebirth & Index tabs.", 3)
+notify("Jump To Steal Baddies!", "Fixed teleport scanner loaded.", 3)
