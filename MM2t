@@ -58,7 +58,7 @@ do
 	local Confirmed = false;
 	WindUI:Popup({
 		Title = gradient("Murder Mystery 2", Color3.fromHex("#eb1010"), Color3.fromHex("#1023eb")),
-		Icon = "rbxassetid://72462144048455",
+		Icon = "rbxassetid://114785184575375",
 		Content = gradient("This script made by", Color3.fromHex("#10eb3c"), Color3.fromHex("#67c97a"))   .. gradient(" BorutoDEV", Color3.fromHex("#001e80"), Color3.fromHex("#16f2d9")) ,
 		Buttons = {
 			{
@@ -88,8 +88,8 @@ do
 	});
 	
 	local Window = WindUI:CreateWindow({
-		Title = gradient("Murder Mystery 2 [SUMMER UPDATE]", Color3.fromHex("#001e80"), Color3.fromHex("#ffea00")),
-		Icon = "rbxassetid://72462144048455",
+		Title = gradient("Kerr hub [OPEN SOURCE]", Color3.fromHex("#001e80"), Color3.fromHex("#ffea00")),
+		Icon = "rbxassetid://114785184575375",
 		Author = gradient("BorutoDEV", Color3.fromHex("#1bf2b2"), Color3.fromHex("#1bcbf2")),
 		Folder = "MM2WindUI",
 		Size = UDim2.fromOffset(350, 400),
@@ -101,8 +101,8 @@ do
 	});
 	
 	Window:EditOpenButton({
-		Title = "Open Daddy's UI",
-		Icon = "rbxassetid://72462144048455",
+		Title = "kerr hub's UI",
+		Icon = "rbxassetid://114785184575375",
 		CornerRadius = UDim.new(2, 6),
 		StrokeThickness = 2,
 		Color = ColorSequence.new(Color3.fromHex("1E213D"), Color3.fromHex("1F75FE")),
@@ -191,7 +191,7 @@ do
 	Tabs.MainTab:Paragraph({
 		Title = "MM2 Script v2.0 FIXED",
 		Desc = "Welcome to BorutoDEV's Murder Mystery 2 Script!\n\nPress Ctrl+M to toggle the script on/off.\nAll features are organized by role tabs.",
-		Image = "rbxassetid://72462144048455",
+		Image = "rbxassetid://114785184575375",
 		ImageSize = 48
 	});
 	
