@@ -1,925 +1,1112 @@
+--!strict
+-- Jump To Steal Baddies! (PlaceId: 121362092826008)
+-- Powered by WindUI | Includes Rebirth & Index Support
+
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
-local CoreGui = game:GetService("CoreGui")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local EXPECTED_PLACE_ID = 121362092826008
+local ALLOW_OTHER_PLACES = false -- Set true only if testing on a mirror/test place
+
+if not ALLOW_OTHER_PLACES and game.PlaceId ~= EXPECTED_PLACE_ID then
+	warn(string.format("[StealBaddies] Wrong PlaceId (%d). Expected %d.", game.PlaceId, EXPECTED_PLACE_ID))
+	return
+end
 
 local LocalPlayer = Players.LocalPlayer
 
-local TargetGui = (gethui and gethui()) or CoreGui
-if TargetGui:FindFirstChild("KerrHubUI") then
-	TargetGui.KerrHubUI:Destroy()
+local WindUI = loadstring(game:HttpGet("https://cdn.rblxscripts.net/ui-libraries/windui/125b5dc3e5f02baf.lua"))()
+
+local Window = WindUI:CreateWindow({
+	Title = "Jump To Steal Baddies!",
+	Icon = "swords",
+	Author = "Steal Baddies Hub",
+	Folder = "JumpToStealBaddies",
+	Theme = "Dark",
+})
+
+-- State
+local State = {
+	AutoJump = false,
+	SpeedBoost = false,
+	Noclip = false,
+	AutoCollect = false,
+	AutoUpgrade = false,
+	AutoReturnOnPickup = true,
+	TpReturnLoop = false,
+	AutoRebirth = false,
+	AutoClaimIndex = false,
+	WalkSpeed = 32,
+	JumpPower = 75,
+	DefaultWalkSpeed = 16,
+	DefaultJumpPower = 50,
+	UseJumpPower = true,
+	SavedBaseCFrame = nil :: CFrame?,
+	LastReturnTime = 0,
+	ReturnCooldown = 1.6,
+	SuppressPickupUntil = 0,
+	LastTriggerReason = "None yet",
+	PickupCount = 0,
+	DetectorState = "Idle",
+	SelectedLuckyName = nil :: string?,
+	RebirthAttempts = 0,
+	LastRebirthTarget = "None yet",
+	IndexStatusText = "Scanning index data...",
+}
+
+type LuckyEntry = {
+	Name: string,
+	CFrame: CFrame,
+	Distance: number,
+	Source: Instance,
+}
+
+local latestLuckyList: { LuckyEntry } = {}
+local pickupStatusParagraph: any = nil
+local luckyDropdown: any = nil
+local rebirthStatusParagraph: any = nil
+local indexStatusParagraph: any = nil
+
+local function notify(title: string, content: string, duration: number?)
+	pcall(function()
+		WindUI:Notify({
+			Title = title,
+			Content = content,
+			Duration = duration or 3,
+		})
+	end)
 end
 
-local Theme = {
-	MainBg = Color3.fromRGB(11, 12, 16),
-	SidebarBg = Color3.fromRGB(14, 15, 20),
-	ElementBg = Color3.fromRGB(18, 20, 27),
-	Border = Color3.fromRGB(28, 31, 41),
-	Accent = Color3.fromRGB(64, 118, 245),
-	TextPrimary = Color3.fromRGB(240, 242, 248),
-	TextSecondary = Color3.fromRGB(145, 150, 165),
-	TextMuted = Color3.fromRGB(95, 100, 115),
-}
-
--- Hub state table
-local Hub = {
-	InvisibilityEnabled = false,
-	InvisibilityTransparency = 0.75,
-	InvisibilitySeatName = "invischair",
-	InvisibilitySeatTeleportPosition = Vector3.new(-25.95, 400, 3537.55),
-	InvisibilityDescAddedConn = nil,
-	InvisibilityRefreshConn = nil,
-	WalkSpeedConn = nil,
-	SavedReturnCFrame = nil,
-	OriginalTransparencies = {},
-}
-
-local LOGO_URL = "https://raw.githubusercontent.com/KerrHub/Kerrhub.png/refs/heads/main/2f08b843f04c28f61a85d3f16544539e.jpg"
-
-local function GetImageAsset(url, fileName)
-	if writefile and getcustomasset then
-		local ok, data = pcall(function()
-			return game:HttpGet(url)
+local function refreshPickupParagraph()
+	if pickupStatusParagraph and pickupStatusParagraph.SetDesc then
+		pcall(function()
+			pickupStatusParagraph:SetDesc(string.format(
+				"State: %s  |  Pickups: #%d\nLast Trigger: %s",
+				State.DetectorState,
+				State.PickupCount,
+				State.LastTriggerReason
+			))
 		end)
-		if ok and data and #data > 0 then
-			local savedOk = pcall(function()
-				writefile(fileName, data)
-			end)
-			if savedOk then
-				local assetOk, assetId = pcall(getcustomasset, fileName)
-				if assetOk and assetId then
-					return assetId
+	end
+end
+
+local function refreshRebirthParagraph()
+	if rebirthStatusParagraph and rebirthStatusParagraph.SetDesc then
+		pcall(function()
+			rebirthStatusParagraph:SetDesc(string.format(
+				"Auto Rebirth: %s  |  Attempts: %d\nLast Target: %s",
+				State.AutoRebirth and "ON" or "OFF",
+				State.RebirthAttempts,
+				State.LastRebirthTarget
+			))
+		end)
+	end
+end
+
+local function refreshIndexParagraph()
+	if indexStatusParagraph and indexStatusParagraph.SetDesc then
+		pcall(function()
+			indexStatusParagraph:SetDesc(State.IndexStatusText)
+		end)
+	end
+end
+
+local function setDetectorStatus(stateText: string, reasonText: string?)
+	State.DetectorState = stateText
+	if reasonText then
+		State.LastTriggerReason = reasonText
+	end
+	refreshPickupParagraph()
+end
+
+-- Character helpers
+local function getCharacterParts()
+	local char = LocalPlayer.Character
+	if not char then
+		return nil, nil, nil
+	end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hum or not root or hum.Health <= 0 then
+		return nil, nil, nil
+	end
+	return char, hum, root
+end
+
+local function captureDefaults(hum: Humanoid)
+	State.UseJumpPower = hum.UseJumpPower
+	State.DefaultWalkSpeed = hum.WalkSpeed
+	State.DefaultJumpPower = hum.UseJumpPower and hum.JumpPower or hum.JumpHeight
+end
+
+local function applyMovement(hum: Humanoid)
+	hum.WalkSpeed = State.SpeedBoost and State.WalkSpeed or State.DefaultWalkSpeed
+	if State.AutoJump then
+		if hum.UseJumpPower then
+			hum.JumpPower = math.max(State.DefaultJumpPower, State.JumpPower)
+		else
+			hum.JumpHeight = math.max(State.DefaultJumpPower, math.clamp(State.JumpPower * 0.25, 10, 45))
+		end
+		hum.Jump = true
+	else
+		if hum.UseJumpPower then
+			hum.JumpPower = State.DefaultJumpPower
+		else
+			hum.JumpHeight = State.DefaultJumpPower
+		end
+	end
+end
+
+local function nameMatches(obj: Instance, keywords: { string }): boolean
+	local lower = string.lower(obj.Name)
+	for _, kw in ipairs(keywords) do
+		if string.find(lower, kw, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function getInstanceCFrame(inst: Instance): CFrame?
+	if inst:IsA("BasePart") then
+		return inst.CFrame
+	elseif inst:IsA("Model") then
+		if inst.PrimaryPart then
+			return inst.PrimaryPart.CFrame
+		end
+		local part = inst:FindFirstChildWhichIsA("BasePart", true)
+		return part and part.CFrame or nil
+	elseif inst:IsA("Attachment") then
+		return inst.WorldCFrame
+	else
+		local parentPart = inst.Parent and inst.Parent:FindFirstChildWhichIsA("BasePart", true)
+		return parentPart and parentPart.CFrame or nil
+	end
+end
+
+local function teleportToCFrame(targetCF: CFrame, yOffset: number?)
+	local char, _, root = getCharacterParts()
+	if not char or not root then
+		return false
+	end
+	local offset = yOffset or 4
+	local destination = targetCF + Vector3.new(0, offset, 0)
+	State.SuppressPickupUntil = os.clock() + 0.55
+	pcall(function()
+		char:PivotTo(destination)
+	end)
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+	return true
+end
+
+-- Base detection & return
+local function findBaseCFrame(): CFrame?
+	if State.SavedBaseCFrame then
+		return State.SavedBaseCFrame
+	end
+
+	local playerLower = string.lower(LocalPlayer.Name)
+	local baseKeywords = { "base", "home", "spawn", "plot", "tycoon", "slot" }
+
+	for _, desc in ipairs(workspace:GetDescendants()) do
+		local lower = string.lower(desc.Name)
+		if nameMatches(desc, baseKeywords) and (string.find(lower, playerLower, 1, true) or desc:GetAttribute("Owner") == LocalPlayer.Name) then
+			local cf = getInstanceCFrame(desc)
+			if cf then
+				State.SavedBaseCFrame = cf
+				return cf
+			end
+		end
+	end
+
+	for _, desc in ipairs(workspace:GetDescendants()) do
+		if nameMatches(desc, { "base", "home", "spawn" }) then
+			local cf = getInstanceCFrame(desc)
+			if cf then
+				return cf
+			end
+		end
+	end
+
+	return nil
+end
+
+local function saveCurrentAsBase()
+	local _, _, root = getCharacterParts()
+	if root then
+		State.SavedBaseCFrame = root.CFrame
+		setDetectorStatus("Base Saved", "Manual base point")
+		notify("Base Saved", "Saved current position as base.")
+	end
+end
+
+local function triggerNearbyInteractions(radius: number)
+	local _, _, root = getCharacterParts()
+	if not root then
+		return
+	end
+	local r = radius or 18
+	for _, desc in ipairs(workspace:GetDescendants()) do
+		if desc:IsA("ProximityPrompt") then
+			local cf = getInstanceCFrame(desc)
+			if cf and (cf.Position - root.Position).Magnitude <= r then
+				pcall(function()
+					fireproximityprompt(desc)
+				end)
+			end
+		elseif desc:IsA("ClickDetector") then
+			local cf = getInstanceCFrame(desc)
+			if cf and (cf.Position - root.Position).Magnitude <= r then
+				pcall(function()
+					fireclickdetector(desc)
+				end)
+			end
+		end
+	end
+end
+
+local function returnToBase(): boolean
+	local baseCF = findBaseCFrame()
+	if not baseCF then
+		setDetectorStatus("No Base", "Base CFrame not found")
+		notify("Return Failed", "Could not detect base location. Stand on base and save it.")
+		return false
+	end
+	setDetectorStatus("Returning")
+	State.LastReturnTime = os.clock()
+	local ok = teleportToCFrame(baseCF, 4)
+	if ok then
+		task.wait(0.12)
+		triggerNearbyInteractions(18)
+		setDetectorStatus("Returned")
+	else
+		setDetectorStatus("TP Failed")
+	end
+	return ok
+end
+
+-- Rebirth Helpers
+local rebirthKeywords = { "rebirth", "prestige", "ascend" }
+
+local function triggerRebirthOnce(silent: boolean?): boolean
+	local fired = false
+	local targetName = "None found"
+
+	for _, container in ipairs({ ReplicatedStorage, workspace }) do
+		for _, desc in ipairs(container:GetDescendants()) do
+			if desc:IsA("RemoteEvent") and nameMatches(desc, rebirthKeywords) then
+				targetName = desc.Name
+				pcall(function()
+					desc:FireServer()
+				end)
+				fired = true
+			elseif desc:IsA("RemoteFunction") and nameMatches(desc, rebirthKeywords) then
+				targetName = desc.Name
+				pcall(function()
+					desc:InvokeServer()
+				end)
+				fired = true
+			end
+		end
+	end
+
+	local _, _, root = getCharacterParts()
+	if root then
+		for _, desc in ipairs(workspace:GetDescendants()) do
+			if (desc:IsA("ProximityPrompt") or desc:IsA("ClickDetector")) and (nameMatches(desc, rebirthKeywords) or (desc.Parent and nameMatches(desc.Parent, rebirthKeywords))) then
+				local cf = getInstanceCFrame(desc)
+				if cf and (cf.Position - root.Position).Magnitude <= 35 then
+					targetName = desc.Parent and desc.Parent.Name or desc.Name
+					if desc:IsA("ProximityPrompt") then
+						pcall(function()
+							fireproximityprompt(desc)
+						end)
+					else
+						pcall(function()
+							fireclickdetector(desc)
+						end)
+					end
+					fired = true
 				end
 			end
 		end
 	end
-	return url
-end
 
-local LogoAssetId = GetImageAsset(LOGO_URL, "kerr_hub_toggle_logo.jpg")
+	State.RebirthAttempts += 1
+	State.LastRebirthTarget = targetName
+	refreshRebirthParagraph()
 
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "KerrHubUI"
-ScreenGui.ResetOnSpawn = false
-ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-ScreenGui.Parent = TargetGui
-
-local MainFrame = Instance.new("Frame")
-MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.new(0, 680, 0, 440)
-MainFrame.Position = UDim2.new(0.5, -340, 0.5, -220)
-MainFrame.BackgroundColor3 = Theme.MainBg
-MainFrame.BorderSizePixel = 0
-MainFrame.ClipsDescendants = true
-MainFrame.Parent = ScreenGui
-
-Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
-local MainStroke = Instance.new("UIStroke", MainFrame)
-MainStroke.Color = Theme.Border
-MainStroke.Thickness = 1
-
-local MainScale = Instance.new("UIScale")
-MainScale.Name = "MainUIScale"
-MainScale.Scale = 1
-MainScale.Parent = MainFrame
-
-local OpenBtn = Instance.new("ImageButton")
-OpenBtn.Name = "ToggleBtn"
-OpenBtn.Size = UDim2.new(0, 72, 0, 72)
-OpenBtn.Position = UDim2.new(0, 18, 0.5, -36)
-OpenBtn.BackgroundColor3 = Theme.SidebarBg
-OpenBtn.Image = LogoAssetId
-OpenBtn.ScaleType = Enum.ScaleType.Crop
-OpenBtn.AutoButtonColor = false
-OpenBtn.Parent = ScreenGui
-
-Instance.new("UICorner", OpenBtn).CornerRadius = UDim.new(1, 0)
-local OpenStroke = Instance.new("UIStroke", OpenBtn)
-OpenStroke.Color = Theme.Accent
-OpenStroke.Thickness = 2
-
-local function ToggleUI()
-	MainFrame.Visible = not MainFrame.Visible
-end
-
-OpenBtn.MouseButton1Click:Connect(ToggleUI)
-
-local ToggleKeyCode = Enum.KeyCode.RightShift
-local ToggleMouseType = nil
-
-UserInputService.InputBegan:Connect(function(input, gpe)
-	if gpe then return end
-	if ToggleMouseType and input.UserInputType == ToggleMouseType then
-		ToggleUI()
-	elseif not ToggleMouseType and input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == ToggleKeyCode then
-		ToggleUI()
+	if not silent then
+		if fired then
+			notify("Rebirth Triggered", "Fired: " .. targetName, 2.5)
+		else
+			notify("Rebirth Check", "No rebirth remote or nearby pad responded.", 2.5)
+		end
 	end
-end)
 
-local function MakeDraggable(dragHandle, targetFrame)
-	local dragging, dragInput, dragStart, startPos
-	dragHandle.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			dragging = true
-			dragStart = input.Position
-			startPos = targetFrame.Position
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End then
-					dragging = false
+	return fired
+end
+
+local function teleportToRebirthPad(): boolean
+	for _, desc in ipairs(workspace:GetDescendants()) do
+		if nameMatches(desc, rebirthKeywords) and (desc:IsA("BasePart") or desc:IsA("Model") or desc:IsA("ProximityPrompt") or desc:IsA("ClickDetector")) then
+			local cf = getInstanceCFrame(desc)
+			if cf then
+				local ok = teleportToCFrame(cf, 4)
+				if ok then
+					State.LastRebirthTarget = desc.Name
+					refreshRebirthParagraph()
+					task.wait(0.15)
+					triggerNearbyInteractions(20)
+					notify("Rebirth Pad", "Teleported to " .. desc.Name, 2.5)
+					return true
 				end
-			end)
-		end
-	end)
-	dragHandle.InputChanged:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			dragInput = input
-		end
-	end)
-	UserInputService.InputChanged:Connect(function(input)
-		if input == dragInput and dragging then
-			local delta = input.Position - dragStart
-			targetFrame.Position = UDim2.new(
-				startPos.X.Scale,
-				startPos.X.Offset + delta.X,
-				startPos.Y.Scale,
-				startPos.Y.Offset + delta.Y
-			)
-		end
-	end)
-end
-
-MakeDraggable(MainFrame, MainFrame)
-MakeDraggable(OpenBtn, OpenBtn)
-
-local Sidebar = Instance.new("Frame")
-Sidebar.Name = "Sidebar"
-Sidebar.Size = UDim2.new(0, 165, 1, 0)
-Sidebar.BackgroundColor3 = Theme.SidebarBg
-Sidebar.BorderSizePixel = 0
-Sidebar.Parent = MainFrame
-
-local SidebarDivider = Instance.new("Frame")
-SidebarDivider.Size = UDim2.new(0, 1, 1, 0)
-SidebarDivider.Position = UDim2.new(1, -1, 0, 0)
-SidebarDivider.BackgroundColor3 = Theme.Border
-SidebarDivider.BorderSizePixel = 0
-SidebarDivider.Parent = Sidebar
-
-local BrandHolder = Instance.new("Frame")
-BrandHolder.Name = "BrandHolder"
-BrandHolder.Size = UDim2.new(1, 0, 0, 62)
-BrandHolder.BackgroundTransparency = 1
-BrandHolder.Parent = Sidebar
-
-local BrandLayout = Instance.new("UIListLayout")
-BrandLayout.FillDirection = Enum.FillDirection.Horizontal
-BrandLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-BrandLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-BrandLayout.SortOrder = Enum.SortOrder.LayoutOrder
-BrandLayout.Padding = UDim.new(0, 5)
-BrandLayout.Parent = BrandHolder
-
-local BrandKerr = Instance.new("TextLabel")
-BrandKerr.Name = "BrandKerr"
-BrandKerr.Size = UDim2.new(0, 0, 0, 30)
-BrandKerr.AutomaticSize = Enum.AutomaticSize.X
-BrandKerr.BackgroundTransparency = 1
-BrandKerr.Text = "KERR"
-BrandKerr.Font = Enum.Font.GothamBlack
-BrandKerr.TextSize = 22
-BrandKerr.TextColor3 = Theme.Accent
-BrandKerr.LayoutOrder = 1
-BrandKerr.Parent = BrandHolder
-
-local BrandHub = Instance.new("TextLabel")
-BrandHub.Name = "BrandHub"
-BrandHub.Size = UDim2.new(0, 0, 0, 30)
-BrandHub.AutomaticSize = Enum.AutomaticSize.X
-BrandHub.BackgroundTransparency = 1
-BrandHub.Text = "HUB"
-BrandHub.Font = Enum.Font.GothamBlack
-BrandHub.TextSize = 22
-BrandHub.TextColor3 = Theme.TextPrimary
-BrandHub.LayoutOrder = 2
-BrandHub.Parent = BrandHolder
-
-local TabList = Instance.new("ScrollingFrame")
-TabList.Size = UDim2.new(1, 0, 1, -66)
-TabList.Position = UDim2.new(0, 0, 0, 62)
-TabList.BackgroundTransparency = 1
-TabList.BorderSizePixel = 0
-TabList.ScrollBarThickness = 0
-TabList.CanvasSize = UDim2.new(0, 0, 0, 0)
-TabList.AutomaticCanvasSize = Enum.AutomaticSize.Y
-TabList.Parent = Sidebar
-
-local TabListLayout = Instance.new("UIListLayout")
-TabListLayout.SortOrder = Enum.SortOrder.LayoutOrder
-TabListLayout.Padding = UDim.new(0, 4)
-TabListLayout.Parent = TabList
-
-local TabListPad = Instance.new("UIPadding")
-TabListPad.PaddingLeft = UDim.new(0, 14)
-TabListPad.PaddingRight = UDim.new(0, 14)
-TabListPad.Parent = TabList
-
-local RightContainer = Instance.new("Frame")
-RightContainer.Name = "RightContainer"
-RightContainer.Size = UDim2.new(1, -165, 1, 0)
-RightContainer.Position = UDim2.new(0, 165, 0, 0)
-RightContainer.BackgroundTransparency = 1
-RightContainer.Parent = MainFrame
-
-local TopBar = Instance.new("Frame")
-TopBar.Size = UDim2.new(1, 0, 0, 42)
-TopBar.BackgroundTransparency = 1
-TopBar.Parent = RightContainer
-
-local SubTabLabel = Instance.new("TextLabel")
-SubTabLabel.Size = UDim2.new(0, 140, 1, 0)
-SubTabLabel.Position = UDim2.new(0, 18, 0, 0)
-SubTabLabel.BackgroundTransparency = 1
-SubTabLabel.Text = "Combat"
-SubTabLabel.Font = Enum.Font.GothamMedium
-SubTabLabel.TextSize = 12
-SubTabLabel.TextColor3 = Theme.TextSecondary
-SubTabLabel.TextXAlignment = Enum.TextXAlignment.Left
-SubTabLabel.Parent = TopBar
-
-local TopDivider = Instance.new("Frame")
-TopDivider.Size = UDim2.new(1, 0, 0, 1)
-TopDivider.Position = UDim2.new(0, 0, 1, -1)
-TopDivider.BackgroundColor3 = Theme.Border
-TopDivider.BorderSizePixel = 0
-TopDivider.Parent = TopBar
-
-local PagesHolder = Instance.new("Frame")
-PagesHolder.Size = UDim2.new(1, 0, 1, -42)
-PagesHolder.Position = UDim2.new(0, 0, 0, 42)
-PagesHolder.BackgroundTransparency = 1
-PagesHolder.Parent = RightContainer
-
-local Tabs = {}
-
-local function AddCategory(name)
-	local Cat = Instance.new("TextLabel")
-	Cat.Size = UDim2.new(1, 0, 0, 22)
-	Cat.BackgroundTransparency = 1
-	Cat.Text = name
-	Cat.Font = Enum.Font.GothamMedium
-	Cat.TextSize = 11
-	Cat.TextColor3 = Theme.TextMuted
-	Cat.TextXAlignment = Enum.TextXAlignment.Left
-	Cat.Parent = TabList
-end
-
-local function CreatePageColumns(page)
-	local LeftCol = Instance.new("ScrollingFrame")
-	LeftCol.Size = UDim2.new(0.46, -12, 1, -16)
-	LeftCol.Position = UDim2.new(0, 14, 0, 10)
-	LeftCol.BackgroundTransparency = 1
-	LeftCol.BorderSizePixel = 0
-	LeftCol.ScrollBarThickness = 2
-	LeftCol.ScrollBarImageColor3 = Theme.Border
-	LeftCol.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	LeftCol.CanvasSize = UDim2.new(0, 0, 0, 0)
-	LeftCol.Parent = page
-
-	local LeftLayout = Instance.new("UIListLayout")
-	LeftLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	LeftLayout.Padding = UDim.new(0, 6)
-	LeftLayout.Parent = LeftCol
-
-	local RightCol = Instance.new("ScrollingFrame")
-	RightCol.Size = UDim2.new(0.54, -14, 1, -16)
-	RightCol.Position = UDim2.new(0.46, 6, 0, 10)
-	RightCol.BackgroundTransparency = 1
-	RightCol.BorderSizePixel = 0
-	RightCol.ScrollBarThickness = 2
-	RightCol.ScrollBarImageColor3 = Theme.Border
-	RightCol.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	RightCol.CanvasSize = UDim2.new(0, 0, 0, 0)
-	RightCol.Parent = page
-
-	local RightLayout = Instance.new("UIListLayout")
-	RightLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	RightLayout.Padding = UDim.new(0, 6)
-	RightLayout.Parent = RightCol
-
-	return LeftCol, RightCol
-end
-
-local function AddTab(name, iconText, subHeaderText)
-	local Btn = Instance.new("TextButton")
-	Btn.Size = UDim2.new(1, 0, 0, 30)
-	Btn.BackgroundTransparency = 1
-	Btn.Text = ""
-	Btn.AutoButtonColor = false
-	Btn.Parent = TabList
-
-	local Icon = Instance.new("TextLabel")
-	Icon.Size = UDim2.new(0, 20, 1, 0)
-	Icon.Position = UDim2.new(0, 0, 0, 0)
-	Icon.BackgroundTransparency = 1
-	Icon.Text = iconText
-	Icon.Font = Enum.Font.GothamBold
-	Icon.TextSize = 13
-	Icon.TextColor3 = Theme.Accent
-	Icon.TextXAlignment = Enum.TextXAlignment.Center
-	Icon.Parent = Btn
-
-	local Label = Instance.new("TextLabel")
-	Label.Size = UDim2.new(1, -24, 1, 0)
-	Label.Position = UDim2.new(0, 24, 0, 0)
-	Label.BackgroundTransparency = 1
-	Label.Text = name
-	Label.Font = Enum.Font.GothamMedium
-	Label.TextSize = 12
-	Label.TextColor3 = Theme.TextSecondary
-	Label.TextXAlignment = Enum.TextXAlignment.Left
-	Label.Parent = Btn
-
-	local Page = Instance.new("Frame")
-	Page.Name = name .. "Page"
-	Page.Size = UDim2.new(1, 0, 1, 0)
-	Page.BackgroundTransparency = 1
-	Page.Visible = false
-	Page.Parent = PagesHolder
-
-	local TabData = {
-		Button = Btn,
-		Label = Label,
-		Icon = Icon,
-		Page = Page,
-		SubHeader = subHeaderText or name,
-	}
-
-	Btn.MouseButton1Click:Connect(function()
-		for _, t in ipairs(Tabs) do
-			t.Page.Visible = false
-			TweenService:Create(t.Label, TweenInfo.new(0.15), { TextColor3 = Theme.TextSecondary }):Play()
-		end
-		Page.Visible = true
-		SubTabLabel.Text = TabData.SubHeader
-		TweenService:Create(Label, TweenInfo.new(0.15), { TextColor3 = Theme.TextPrimary }):Play()
-	end)
-
-	table.insert(Tabs, TabData)
-	return Page
-end
-
-local function AddSectionHeader(parent, text)
-	local Header = Instance.new("TextLabel")
-	Header.Size = UDim2.new(1, 0, 0, 22)
-	Header.BackgroundTransparency = 1
-	Header.Text = text
-	Header.Font = Enum.Font.GothamSemibold
-	Header.TextSize = 12
-	Header.TextColor3 = Theme.TextPrimary
-	Header.TextXAlignment = Enum.TextXAlignment.Left
-	Header.Parent = parent
-end
-
-local function AddToggle(parent, labelText, defaultState, callback)
-	local State = defaultState and true or false
-
-	local Row = Instance.new("Frame")
-	Row.Size = UDim2.new(1, -6, 0, 28)
-	Row.BackgroundTransparency = 1
-	Row.Parent = parent
-
-	local Switch = Instance.new("TextButton")
-	Switch.Size = UDim2.new(0, 38, 0, 20)
-	Switch.Position = UDim2.new(0, 0, 0.5, -10)
-	Switch.BackgroundColor3 = State and Theme.Accent or Theme.ElementBg
-	Switch.Text = ""
-	Switch.AutoButtonColor = false
-	Switch.Parent = Row
-
-	Instance.new("UICorner", Switch).CornerRadius = UDim.new(1, 0)
-	local Stroke = Instance.new("UIStroke", Switch)
-	Stroke.Color = State and Theme.Accent or Theme.Border
-	Stroke.Thickness = 1
-
-	local Knob = Instance.new("Frame")
-	Knob.Size = UDim2.new(0, 14, 0, 14)
-	Knob.Position = State and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
-	Knob.BackgroundColor3 = Theme.TextPrimary
-	Knob.BorderSizePixel = 0
-	Knob.Parent = Switch
-
-	Instance.new("UICorner", Knob).CornerRadius = UDim.new(1, 0)
-
-	local Label = Instance.new("TextLabel")
-	Label.Size = UDim2.new(1, -48, 1, 0)
-	Label.Position = UDim2.new(0, 48, 0, 0)
-	Label.BackgroundTransparency = 1
-	Label.Text = labelText
-	Label.Font = Enum.Font.GothamMedium
-	Label.TextSize = 12
-	Label.TextColor3 = State and Theme.TextPrimary or Theme.TextSecondary
-	Label.TextXAlignment = Enum.TextXAlignment.Left
-	Label.TextTruncate = Enum.TextTruncate.AtEnd
-	Label.Parent = Row
-
-	local function SetState(newState)
-		State = newState and true or false
-		TweenService:Create(Switch, TweenInfo.new(0.14), {
-			BackgroundColor3 = State and Theme.Accent or Theme.ElementBg,
-		}):Play()
-		TweenService:Create(Stroke, TweenInfo.new(0.14), {
-			Color = State and Theme.Accent or Theme.Border,
-		}):Play()
-		TweenService:Create(Knob, TweenInfo.new(0.14), {
-			Position = State and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7),
-		}):Play()
-		Label.TextColor3 = State and Theme.TextPrimary or Theme.TextSecondary
-		if callback then
-			callback(State)
-		end
-	end
-
-	Switch.MouseButton1Click:Connect(function()
-		SetState(not State)
-	end)
-
-	return { Set = SetState, Get = function() return State end }
-end
-
-local function AddButton(parent, buttonText, callback)
-	local Row = Instance.new("Frame")
-	Row.Size = UDim2.new(1, -6, 0, 28)
-	Row.BackgroundTransparency = 1
-	Row.Parent = parent
-
-	local Btn = Instance.new("TextButton")
-	Btn.Size = UDim2.new(0, 148, 0, 24)
-	Btn.Position = UDim2.new(0, 0, 0.5, -12)
-	Btn.BackgroundColor3 = Theme.ElementBg
-	Btn.Text = buttonText
-	Btn.Font = Enum.Font.GothamMedium
-	Btn.TextSize = 11
-	Btn.TextColor3 = Theme.TextPrimary
-	Btn.AutoButtonColor = false
-	Btn.Parent = Row
-
-	Instance.new("UICorner", Btn).CornerRadius = UDim.new(0, 5)
-	local Stroke = Instance.new("UIStroke", Btn)
-	Stroke.Color = Theme.Border
-	Stroke.Thickness = 1
-
-	Btn.MouseButton1Click:Connect(function()
-		TweenService:Create(Btn, TweenInfo.new(0.08), { BackgroundColor3 = Theme.Accent }):Play()
-		task.delay(0.12, function()
-			if Btn and Btn.Parent then
-				TweenService:Create(Btn, TweenInfo.new(0.12), { BackgroundColor3 = Theme.ElementBg }):Play()
 			end
-		end)
-		if callback then
-			callback()
 		end
-	end)
+	end
+	notify("Rebirth Pad", "No Rebirth pad found in workspace.", 2.5)
+	return false
 end
 
-local function AddKeybind(parent, labelText, defaultKeyName, callback)
-	local Row = Instance.new("Frame")
-	Row.Size = UDim2.new(1, -6, 0, 28)
-	Row.BackgroundTransparency = 1
-	Row.Parent = parent
+-- Index Helpers
+local indexKeywords = { "index", "collection", "catalog", "codex", "baddiedex", "gallery", "book" }
+local claimKeywords = { "claim", "reward", "index", "unlock", "collect" }
 
-	local Label = Instance.new("TextLabel")
-	Label.Size = UDim2.new(0, 42, 1, 0)
-	Label.BackgroundTransparency = 1
-	Label.Text = labelText
-	Label.Font = Enum.Font.GothamMedium
-	Label.TextSize = 12
-	Label.TextColor3 = Theme.TextSecondary
-	Label.TextXAlignment = Enum.TextXAlignment.Left
-	Label.Parent = Row
+local function getDiscoveredMap(): ({ [string]: boolean }, number, number)
+	local discovered: { [string]: boolean } = {}
+	local unlockedCount = 0
+	local totalCount = 0
 
-	local BindBtn = Instance.new("TextButton")
-	BindBtn.Size = UDim2.new(0, 96, 0, 24)
-	BindBtn.Position = UDim2.new(0, 44, 0.5, -12)
-	BindBtn.BackgroundColor3 = Theme.ElementBg
-	BindBtn.Text = defaultKeyName
-	BindBtn.Font = Enum.Font.GothamMedium
-	BindBtn.TextSize = 11
-	BindBtn.TextColor3 = Theme.TextPrimary
-	BindBtn.AutoButtonColor = false
-	BindBtn.Parent = Row
-
-	Instance.new("UICorner", BindBtn).CornerRadius = UDim.new(0, 5)
-	local Stroke = Instance.new("UIStroke", BindBtn)
-	Stroke.Color = Theme.Border
-	Stroke.Thickness = 1
-
-	local Listening = false
-	local ListenStartTime = 0
-
-	BindBtn.MouseButton1Click:Connect(function()
-		Listening = true
-		ListenStartTime = os.clock()
-		BindBtn.Text = "..."
-	end)
-
-	UserInputService.InputBegan:Connect(function(input)
-		if not Listening then return end
-		if os.clock() - ListenStartTime < 0.05 then return end
-
-		if input.UserInputType == Enum.UserInputType.Keyboard then
-			Listening = false
-			BindBtn.Text = input.KeyCode.Name
-			if callback then callback(input.KeyCode, nil) end
-		elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
-			Listening = false
-			BindBtn.Text = "Right Mouse"
-			if callback then callback(nil, Enum.UserInputType.MouseButton2) end
-		elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
-			Listening = false
-			BindBtn.Text = "Left Mouse"
-			if callback then callback(nil, Enum.UserInputType.MouseButton1) end
+	for _, desc in ipairs(LocalPlayer:GetDescendants()) do
+		local inIndexTree = false
+		local curr: Instance? = desc
+		while curr and curr ~= LocalPlayer do
+			if nameMatches(curr, indexKeywords) then
+				inIndexTree = true
+				break
+			end
+			curr = curr.Parent
 		end
-	end)
-end
 
-local function GetEffectiveScale()
-	return MainScale and MainScale.Scale or 1
-end
-
-local function AddSlider(parent, labelText, minVal, maxVal, defaultVal, decimals, callback)
-	local Value = math.clamp(defaultVal, minVal, maxVal)
-
-	local Row = Instance.new("Frame")
-	Row.Size = UDim2.new(1, -6, 0, 28)
-	Row.BackgroundTransparency = 1
-	Row.Parent = parent
-
-	local Track = Instance.new("TextButton")
-	Track.Size = UDim2.new(0, 148, 0, 24)
-	Track.Position = UDim2.new(0, 0, 0.5, -12)
-	Track.BackgroundColor3 = Theme.ElementBg
-	Track.Text = ""
-	Track.AutoButtonColor = false
-	Track.Parent = Row
-
-	Instance.new("UICorner", Track).CornerRadius = UDim.new(0, 5)
-	local TrackStroke = Instance.new("UIStroke", Track)
-	TrackStroke.Color = Theme.Border
-	TrackStroke.Thickness = 1
-
-	local Thumb = Instance.new("Frame")
-	Thumb.Size = UDim2.new(0, 7, 0, 16)
-	Thumb.BackgroundColor3 = Theme.Accent
-	Thumb.BorderSizePixel = 0
-	Thumb.ZIndex = 2
-	Thumb.Parent = Track
-
-	Instance.new("UICorner", Thumb).CornerRadius = UDim.new(0, 3)
-
-	local ValueLabel = Instance.new("TextLabel")
-	ValueLabel.Size = UDim2.new(1, 0, 1, 0)
-	ValueLabel.BackgroundTransparency = 1
-	ValueLabel.Font = Enum.Font.GothamMedium
-	ValueLabel.TextSize = 11
-	ValueLabel.TextColor3 = Theme.TextPrimary
-	ValueLabel.ZIndex = 3
-	ValueLabel.Parent = Track
-
-	local RightLabel = Instance.new("TextLabel")
-	RightLabel.Size = UDim2.new(1, -158, 1, 0)
-	RightLabel.Position = UDim2.new(0, 158, 0, 0)
-	RightLabel.BackgroundTransparency = 1
-	RightLabel.Text = labelText
-	RightLabel.Font = Enum.Font.GothamMedium
-	RightLabel.TextSize = 12
-	RightLabel.TextColor3 = Theme.TextSecondary
-	RightLabel.TextXAlignment = Enum.TextXAlignment.Left
-	RightLabel.TextTruncate = Enum.TextTruncate.AtEnd
-	RightLabel.Parent = Row
-
-	local function UpdateVisual(val)
-		Value = math.clamp(val, minVal, maxVal)
-		local alpha = (Value - minVal) / (maxVal - minVal)
-		local maxOffset = 148 - 11
-		Thumb.Position = UDim2.new(0, 2 + (alpha * maxOffset), 0.5, -8)
-		if decimals and decimals > 0 then
-			ValueLabel.Text = string.format("%." .. decimals .. "f", Value)
-		else
-			ValueLabel.Text = tostring(math.floor(Value + 0.5))
-		end
-		if callback then
-			callback(Value)
+		if inIndexTree and desc:IsA("BoolValue") then
+			totalCount += 1
+			if desc.Value then
+				unlockedCount += 1
+				discovered[string.lower(desc.Name)] = true
+			end
 		end
 	end
 
-	UpdateVisual(Value)
-
-	local Sliding = false
-	local function UpdateFromInput(input)
-		local scaleFactor = GetEffectiveScale()
-		local scaledWidth = Track.AbsoluteSize.X * scaleFactor
-		if scaledWidth <= 0 then return end
-		local relX = math.clamp(input.Position.X - Track.AbsolutePosition.X, 0, scaledWidth)
-		local alpha = relX / scaledWidth
-		local raw = minVal + (maxVal - minVal) * alpha
-		if not decimals or decimals == 0 then
-			raw = math.floor(raw + 0.5)
-		else
-			local mult = 10 ^ decimals
-			raw = math.floor(raw * mult + 0.5) / mult
+	-- Fallback: inspect PlayerGui index frames if data folders are server-side only
+	if totalCount == 0 then
+		local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+		if playerGui then
+			for _, guiObj in ipairs(playerGui:GetDescendants()) do
+				if guiObj:IsA("TextLabel") and guiObj.Parent and nameMatches(guiObj.Parent, indexKeywords) then
+					local txt = guiObj.Text
+					if txt ~= "" and not string.find(txt, "?", 1, true) and string.lower(txt) ~= "locked" then
+						discovered[string.lower(txt)] = true
+					end
+				end
+			end
 		end
-		UpdateVisual(raw)
 	end
 
-	Track.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			Sliding = true
-			UpdateFromInput(input)
-		end
-	end)
-
-	UserInputService.InputChanged:Connect(function(input)
-		if Sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-			UpdateFromInput(input)
-		end
-	end)
-
-	UserInputService.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			Sliding = false
-		end
-	end)
-
-	return { Set = UpdateVisual, Get = function() return Value end }
+	return discovered, unlockedCount, totalCount
 end
 
-local function AddDropdown(parent, labelText, options, defaultOption, callback)
-	local Selected = defaultOption or options[1]
-	local Open = false
-
-	local Wrapper = Instance.new("Frame")
-	Wrapper.Size = UDim2.new(1, -6, 0, 28)
-	Wrapper.BackgroundTransparency = 1
-	Wrapper.ClipsDescendants = true
-	Wrapper.Parent = parent
-
-	local Box = Instance.new("TextButton")
-	Box.Size = UDim2.new(0, 148, 0, 24)
-	Box.Position = UDim2.new(0, 0, 0, 2)
-	Box.BackgroundColor3 = Theme.ElementBg
-	Box.Text = ""
-	Box.AutoButtonColor = false
-	Box.Parent = Wrapper
-
-	Instance.new("UICorner", Box).CornerRadius = UDim.new(0, 5)
-	local BoxStroke = Instance.new("UIStroke", Box)
-	BoxStroke.Color = Theme.Border
-	BoxStroke.Thickness = 1
-
-	local SelectedText = Instance.new("TextLabel")
-	SelectedText.Size = UDim2.new(1, -24, 1, 0)
-	SelectedText.Position = UDim2.new(0, 10, 0, 0)
-	SelectedText.BackgroundTransparency = 1
-	SelectedText.Text = Selected
-	SelectedText.Font = Enum.Font.GothamMedium
-	SelectedText.TextSize = 11
-	SelectedText.TextColor3 = Theme.TextPrimary
-	SelectedText.TextXAlignment = Enum.TextXAlignment.Left
-	SelectedText.Parent = Box
-
-	local Arrow = Instance.new("TextLabel")
-	Arrow.Size = UDim2.new(0, 18, 1, 0)
-	Arrow.Position = UDim2.new(1, -20, 0, 0)
-	Arrow.BackgroundTransparency = 1
-	Arrow.Text = "▼"
-	Arrow.Font = Enum.Font.GothamBold
-	Arrow.TextSize = 9
-	Arrow.TextColor3 = Theme.TextPrimary
-	Arrow.Parent = Box
-
-	local RightLabel = Instance.new("TextLabel")
-	RightLabel.Size = UDim2.new(1, -158, 0, 28)
-	RightLabel.Position = UDim2.new(0, 158, 0, 0)
-	RightLabel.BackgroundTransparency = 1
-	RightLabel.Text = labelText
-	RightLabel.Font = Enum.Font.GothamMedium
-	RightLabel.TextSize = 12
-	RightLabel.TextColor3 = Theme.TextSecondary
-	RightLabel.TextXAlignment = Enum.TextXAlignment.Left
-	RightLabel.Parent = Wrapper
-
-	local ListFrame = Instance.new("Frame")
-	ListFrame.Size = UDim2.new(0, 148, 0, #options * 24)
-	ListFrame.Position = UDim2.new(0, 0, 0, 28)
-	ListFrame.BackgroundColor3 = Theme.ElementBg
-	ListFrame.BorderSizePixel = 0
-	ListFrame.Parent = Wrapper
-
-	Instance.new("UICorner", ListFrame).CornerRadius = UDim.new(0, 5)
-	local ListLayout = Instance.new("UIListLayout", ListFrame)
-	ListLayout.SortOrder = Enum.SortOrder.LayoutOrder
-
-	for _, opt in ipairs(options) do
-		local OptBtn = Instance.new("TextButton")
-		OptBtn.Size = UDim2.new(1, 0, 0, 24)
-		OptBtn.BackgroundTransparency = 1
-		OptBtn.Text = "   " .. opt
-		OptBtn.Font = Enum.Font.GothamMedium
-		OptBtn.TextSize = 11
-		OptBtn.TextColor3 = Theme.TextSecondary
-		OptBtn.TextXAlignment = Enum.TextXAlignment.Left
-		OptBtn.Parent = ListFrame
-
-		OptBtn.MouseButton1Click:Connect(function()
-			Selected = opt
-			SelectedText.Text = opt
-			Open = false
-			TweenService:Create(Wrapper, TweenInfo.new(0.16), { Size = UDim2.new(1, -6, 0, 28) }):Play()
-			if callback then callback(opt) end
-		end)
+local function updateIndexOverview()
+	local discovered, unlockedCount, totalCount = getDiscoveredMap()
+	local dictCount = 0
+	for _ in pairs(discovered) do
+		dictCount += 1
 	end
 
-	Box.MouseButton1Click:Connect(function()
-		Open = not Open
-		local targetH = Open and (30 + (#options * 24)) or 28
-		TweenService:Create(Wrapper, TweenInfo.new(0.16), { Size = UDim2.new(1, -6, 0, targetH) }):Play()
-	end)
+	local rebirthStat = "N/A"
+	local leaderstats = LocalPlayer:FindFirstChild("leaderstats")
+	if leaderstats then
+		for _, stat in ipairs(leaderstats:GetChildren()) do
+			if nameMatches(stat, rebirthKeywords) and (stat:IsA("IntValue") or stat:IsA("NumberValue")) then
+				rebirthStat = tostring(stat.Value)
+				break
+			end
+		end
+	end
+
+	if totalCount > 0 then
+		State.IndexStatusText = string.format(
+			"Discovered: %d / %d  |  Rebirths: %s\nAuto Claim Index: %s",
+			unlockedCount,
+			totalCount,
+			rebirthStat,
+			State.AutoClaimIndex and "ON" or "OFF"
+		)
+	else
+		State.IndexStatusText = string.format(
+			"Tracked Entries: %d  |  Rebirths: %s\nAuto Claim Index: %s",
+			dictCount,
+			rebirthStat,
+			State.AutoClaimIndex and "ON" or "OFF"
+		)
+	end
+	refreshIndexParagraph()
 end
 
--- ==========================================
--- INVISIBILITY LOGIC (HUB STATE)
--- ==========================================
-local function DisconnectInvisibilityConns()
-	if Hub.InvisibilityDescAddedConn then
-		Hub.InvisibilityDescAddedConn:Disconnect()
-		Hub.InvisibilityDescAddedConn = nil
+local function claimIndexRewardsOnce(silent: boolean?)
+	local claimedAny = false
+	for _, container in ipairs({ ReplicatedStorage, workspace }) do
+		for _, desc in ipairs(container:GetDescendants()) do
+			if nameMatches(desc, indexKeywords) or (desc.Parent and nameMatches(desc.Parent, indexKeywords)) then
+				if desc:IsA("RemoteEvent") and nameMatches(desc, claimKeywords) then
+					pcall(function()
+						desc:FireServer()
+					end)
+					claimedAny = true
+				elseif desc:IsA("RemoteFunction") and nameMatches(desc, claimKeywords) then
+					pcall(function()
+						desc:InvokeServer()
+					end)
+					claimedAny = true
+				end
+			end
+		end
 	end
-	if Hub.InvisibilityRefreshConn then
-		Hub.InvisibilityRefreshConn:Disconnect()
-		Hub.InvisibilityRefreshConn = nil
+
+	if not silent then
+		notify(
+			"Index Rewards",
+			claimedAny and "Triggered Index claim remotes." or "No active Index claim remotes responded.",
+			2.5
+		)
 	end
 end
 
-local function ApplyPartTransparency(part, enabled, transparency)
-	if not part:IsA("BasePart") then return end
-	if part.Name == "HumanoidRootPart" then
-		if Hub.OriginalTransparencies[part] == nil then
-			Hub.OriginalTransparencies[part] = part.Transparency
+-- Lucky Block / Baddie Scanner
+local function scanLuckyBlocks(): { LuckyEntry }
+	local results: { LuckyEntry } = {}
+	local seenPositions: { Vector3 } = {}
+	local _, _, root = getCharacterParts()
+	local origin = root and root.Position or Vector3.zero
+
+	local luckyKeywords = { "lucky", "block", "baddie", "crate", "mystery", "drop", "gift" }
+	local ignoreKeywords = { "script", "gui", "button", "label", "sound", "effect", "particle" }
+
+	local function isDuplicate(pos: Vector3): boolean
+		for _, prev in ipairs(seenPositions) do
+			if (pos - prev).Magnitude < 4.5 then
+				return true
+			end
 		end
-		part.Transparency = enabled and 1 or Hub.OriginalTransparencies[part]
+		return false
+	end
+
+	for _, desc in ipairs(workspace:GetDescendants()) do
+		if nameMatches(desc, ignoreKeywords) then
+			continue
+		end
+		if nameMatches(desc, luckyKeywords) and (desc:IsA("BasePart") or desc:IsA("Model") or desc:IsA("ProximityPrompt") or desc:IsA("ClickDetector")) then
+			local cf = getInstanceCFrame(desc)
+			if cf and not isDuplicate(cf.Position) then
+				table.insert(seenPositions, cf.Position)
+				local dist = math.floor((cf.Position - origin).Magnitude)
+				local displayName = desc.Name
+				if desc:IsA("ProximityPrompt") or desc:IsA("ClickDetector") then
+					if desc.Parent then
+						displayName = desc.Parent.Name
+					end
+				end
+				table.insert(results, {
+					Name = displayName,
+					CFrame = cf,
+					Distance = dist,
+					Source = desc,
+				})
+			end
+		end
+	end
+
+	table.sort(results, function(a: LuckyEntry, b: LuckyEntry)
+		return a.Distance < b.Distance
+	end)
+
+	latestLuckyList = results
+	return results
+end
+
+local function teleportToNearestLuckyBlock(): boolean
+	local list = scanLuckyBlocks()
+	if #list == 0 then
+		notify("No Lucky Blocks", "No matching Lucky Blocks or Baddies found nearby.")
+		return false
+	end
+	local ok = teleportToCFrame(list[1].CFrame, 4)
+	if ok then
+		task.wait(0.12)
+		triggerNearbyInteractions(20)
+	end
+	return ok
+end
+
+local function teleportToMissingIndexBaddie(): boolean
+	local list = scanLuckyBlocks()
+	if #list == 0 then
+		notify("Index Scan", "No live Baddies or Lucky Blocks found in workspace.")
+		return false
+	end
+
+	local discovered = getDiscoveredMap()
+	for _, entry in ipairs(list) do
+		local lower = string.lower(entry.Name)
+		if not discovered[lower] then
+			local ok = teleportToCFrame(entry.CFrame, 4)
+			if ok then
+				task.wait(0.12)
+				triggerNearbyInteractions(20)
+				notify("Index Target", "Teleported to unindexed target: " .. entry.Name, 2.5)
+				return true
+			end
+		end
+	end
+
+	notify("Index Scan", "All visible targets already appear indexed—teleporting to nearest.")
+	return teleportToNearestLuckyBlock()
+end
+
+local function teleportToSelectedLuckyBlock(): boolean
+	local list = #latestLuckyList > 0 and latestLuckyList or scanLuckyBlocks()
+	if #list == 0 then
+		notify("No Lucky Blocks", "No live Lucky Blocks detected.")
+		return false
+	end
+
+	local chosen: LuckyEntry? = nil
+	if State.SelectedLuckyName then
+		for _, item in ipairs(list) do
+			local label = string.format("%s [%d]", item.Name, item.Distance)
+			if label == State.SelectedLuckyName or item.Name == State.SelectedLuckyName then
+				chosen = item
+				break
+			end
+		end
+	end
+
+	local target = chosen or list[1]
+	local ok = teleportToCFrame(target.CFrame, 4)
+	if ok then
+		task.wait(0.12)
+		triggerNearbyInteractions(20)
+	end
+	return ok
+end
+
+-- Automatic Return-to-Base Pickup Detector
+local pickupBusy = false
+local function notifyPickupDetected(reason: string)
+	if pickupBusy then
+		return
+	end
+	local now = os.clock()
+	if now < State.SuppressPickupUntil then
+		setDetectorStatus("Suppressed", reason .. " (TP)")
+		return
+	end
+	if (now - State.LastReturnTime) < State.ReturnCooldown then
+		setDetectorStatus("Cooldown", reason)
 		return
 	end
 
-	if enabled then
-		if Hub.OriginalTransparencies[part] == nil then
-			Hub.OriginalTransparencies[part] = part.Transparency
-		end
-		part.Transparency = transparency
-	elseif Hub.OriginalTransparencies[part] ~= nil then
-		part.Transparency = Hub.OriginalTransparencies[part]
-	end
-end
-
-local function ApplyCharacterInvisibility(character, enabled, transparency)
-	if not character then return end
-	for _, desc in ipairs(character:GetDescendants()) do
-		ApplyPartTransparency(desc, enabled, transparency)
-	end
-end
-
-local function TeleportToSeat()
-	local char = LocalPlayer.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not root or not hum then return end
-
-	Hub.SavedReturnCFrame = root.CFrame
-
-	local targetSeat = nil
-	for _, obj in ipairs(workspace:GetDescendants()) do
-		if obj:IsA("Seat") and string.lower(obj.Name) == string.lower(Hub.InvisibilitySeatName) then
-			targetSeat = obj
-			break
+	local _, _, root = getCharacterParts()
+	if root and State.SavedBaseCFrame then
+		if (root.Position - State.SavedBaseCFrame.Position).Magnitude < 16 then
+			setDetectorStatus("At Base", reason)
+			return
 		end
 	end
 
-	if targetSeat then
-		targetSeat:Sit(hum)
-	else
-		root.CFrame = CFrame.new(Hub.InvisibilitySeatTeleportPosition)
+	State.PickupCount += 1
+	setDetectorStatus(State.AutoReturnOnPickup and "Queued Return" or "Detected (Off)", reason)
+
+	if not State.AutoReturnOnPickup then
+		return
 	end
-end
 
-local function ReturnFromSeat()
-	local char = LocalPlayer.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart")
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if hum and hum.SeatPart then
-		hum.Sit = false
-		task.wait()
-	end
-	if root and Hub.SavedReturnCFrame then
-		root.CFrame = Hub.SavedReturnCFrame
-		Hub.SavedReturnCFrame = nil
-	end
-end
-
-local function SetInvisibility(enabled)
-	Hub.InvisibilityEnabled = enabled
-	DisconnectInvisibilityConns()
-
-	local char = LocalPlayer.Character
-	if enabled then
-		ApplyCharacterInvisibility(char, true, Hub.InvisibilityTransparency)
-
-		if char then
-			Hub.InvisibilityDescAddedConn = char.DescendantAdded:Connect(function(desc)
-				if Hub.InvisibilityEnabled then
-					ApplyPartTransparency(desc, true, Hub.InvisibilityTransparency)
-				end
-			end)
+	pickupBusy = true
+	task.spawn(function()
+		task.wait(0.18)
+		if State.AutoReturnOnPickup then
+			returnToBase()
+		else
+			setDetectorStatus("Idle")
 		end
+		pickupBusy = false
+	end)
+end
 
-		Hub.InvisibilityRefreshConn = RunService.RenderStepped:Connect(function()
-			if not Hub.InvisibilityEnabled then return end
-			local currentChar = LocalPlayer.Character
-			if currentChar then
-				ApplyCharacterInvisibility(currentChar, true, Hub.InvisibilityTransparency)
+local pickupKeywords = { "baddie", "lucky", "block", "steal", "carry", "stolen", "crate", "mystery" }
+
+local function hookCharacterPickupSignals(char: Model)
+	char.ChildAdded:Connect(function(child: Instance)
+		if child:IsA("Tool") or child:IsA("Model") or child:IsA("Accessory") or child:IsA("WeldConstraint") then
+			if nameMatches(child, pickupKeywords) or child:IsA("Tool") then
+				notifyPickupDetected("Char+" .. child.Name)
+			end
+		end
+	end)
+
+	for _, attr in ipairs({ "Holding", "Carried", "Baddie" }) do
+		char:GetAttributeChangedSignal(attr):Connect(function()
+			if char:GetAttribute(attr) then
+				notifyPickupDetected("Attr:" .. attr)
 			end
 		end)
-	else
-		ApplyCharacterInvisibility(char, false, Hub.InvisibilityTransparency)
-		table.clear(Hub.OriginalTransparencies)
 	end
 end
 
-LocalPlayer.CharacterAdded:Connect(function(newChar)
-	table.clear(Hub.OriginalTransparencies)
-	if Hub.InvisibilityEnabled then
-		SetInvisibility(true)
+local function hookPlayerPickupSignals()
+	LocalPlayer.AttributeChanged:Connect(function(attrName: string)
+		if nameMatches({ Name = attrName } :: any, pickupKeywords) then
+			notifyPickupDetected("PlrAttr:" .. attrName)
+		end
+	end)
+
+	local function watchValueObject(obj: Instance)
+		if obj:IsA("IntValue") or obj:IsA("NumberValue") then
+			if nameMatches(obj, { "baddie", "lucky", "block", "steal", "carry", "stolen", "hold" }) then
+				local prev = obj.Value
+				obj.Changed:Connect(function(newVal: number)
+					if newVal > prev then
+						notifyPickupDetected("Val+:" .. obj.Name)
+					end
+					prev = newVal
+				end)
+			end
+		elseif obj:IsA("BoolValue") or obj:IsA("StringValue") then
+			if nameMatches(obj, { "baddie", "lucky", "block", "steal", "carry", "stolen", "hold" }) then
+				obj.Changed:Connect(function(newVal: any)
+					if newVal == true or (typeof(newVal) == "string" and newVal ~= "" and string.lower(newVal) ~= "none") then
+						notifyPickupDetected("State:" .. obj.Name)
+					end
+				end)
+			end
+		end
 	end
-end)
 
--- ==========================================
--- COMBAT TAB
--- ==========================================
-AddCategory("Combat")
-local CombatPage = AddTab("Combat", "⚔", "Combat")
-local CombatLeft, CombatRight = CreatePageColumns(CombatPage)
-
-AddSectionHeader(CombatLeft, "Invisibility")
-AddToggle(CombatLeft, "Invisibility", Hub.InvisibilityEnabled, function(state)
-	SetInvisibility(state)
-end)
-
-AddSlider(CombatLeft, "Transparency", 0, 1, Hub.InvisibilityTransparency, 2, function(val)
-	Hub.InvisibilityTransparency = val
-	if Hub.InvisibilityEnabled then
-		ApplyCharacterInvisibility(LocalPlayer.Character, true, Hub.InvisibilityTransparency)
+	for _, desc in ipairs(LocalPlayer:GetDescendants()) do
+		watchValueObject(desc)
 	end
-end)
-
-AddSectionHeader(CombatRight, "Seat Teleport")
-AddButton(CombatRight, "TP Invis Seat", function()
-	TeleportToSeat()
-end)
-
-AddButton(CombatRight, "Return Position", function()
-	ReturnFromSeat()
-end)
-
--- ==========================================
--- SETTING TAB
--- ==========================================
-AddCategory("Other")
-local SettingPage = AddTab("Setting", "@", "Setting")
-
-local SetLeft, SetRight = CreatePageColumns(SettingPage)
-
-AddSectionHeader(SetLeft, "Display")
-local ScaleSlider = AddSlider(SetLeft, "Scale", 50, 150, 100, 0, function(val)
-	MainScale.Scale = val / 100
-end)
-
-AddSectionHeader(SetRight, "UI & Controls")
-AddKeybind(SetRight, "Bind:", "RightShift", function(keyCode, mouseType)
-	ToggleKeyCode = keyCode
-	ToggleMouseType = mouseType
-end)
-
-AddDropdown(SetRight, "Profile", { "Default", "Profile 1", "Profile 2" }, "Default", function(profileName)
-	if profileName == "Default" then
-		ScaleSlider.Set(100)
-	elseif profileName == "Profile 1" then
-		ScaleSlider.Set(90)
-	elseif profileName == "Profile 2" then
-		ScaleSlider.Set(110)
-	end
-end)
-
-if Tabs[1] then
-	Tabs[1].Page.Visible = true
-	Tabs[1].Label.TextColor3 = Theme.TextPrimary
-	SubTabLabel.Text = Tabs[1].SubHeader
+	LocalPlayer.DescendantAdded:Connect(watchValueObject)
 end
+
+hookPlayerPickupSignals()
+
+-- Character setup
+local function onCharacterAdded(char: Model)
+	hookCharacterPickupSignals(char)
+
+	local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
+	if not hum then
+		return
+	end
+	captureDefaults(hum)
+	applyMovement(hum)
+
+	local root = char:WaitForChild("HumanoidRootPart", 10) :: BasePart?
+	if root and not State.SavedBaseCFrame then
+		State.SavedBaseCFrame = root.CFrame
+	end
+
+	hum.Died:Connect(function()
+		State.Noclip = false
+	end)
+end
+
+if LocalPlayer.Character then
+	onCharacterAdded(LocalPlayer.Character)
+end
+LocalPlayer.CharacterAdded:Connect(onCharacterAdded)
+
+-- Noclip & Movement Loop
+RunService.Stepped:Connect(function()
+	local char, hum, _ = getCharacterParts()
+	if not char or not hum then
+		return
+	end
+
+	if State.SpeedBoost or State.AutoJump then
+		applyMovement(hum)
+	end
+
+	if State.Noclip then
+		for _, desc in ipairs(char:GetDescendants()) do
+			if desc:IsA("BasePart") and desc.CanCollide then
+				desc.CanCollide = false
+			end
+		end
+	end
+end)
+
+-- Auto Grab / Collect Loop
+task.spawn(function()
+	while true do
+		task.wait(0.35)
+		if not State.AutoCollect then
+			continue
+		end
+		local _, hum, root = getCharacterParts()
+		if not hum or not root then
+			continue
+		end
+		hum.Jump = true
+
+		local r = 18
+		for _, desc in ipairs(workspace:GetDescendants()) do
+			if desc:IsA("ProximityPrompt") or desc:IsA("ClickDetector") then
+				local cf = getInstanceCFrame(desc)
+				if cf and (cf.Position - root.Position).Magnitude <= r then
+					local parentName = desc.Parent and desc.Parent.Name or ""
+					local matched = nameMatches(desc, pickupKeywords) or (desc.Parent and nameMatches(desc.Parent, pickupKeywords))
+					if desc:IsA("ProximityPrompt") then
+						pcall(function()
+							fireproximityprompt(desc)
+						end)
+					else
+						pcall(function()
+							fireclickdetector(desc)
+						end)
+					end
+					if matched and parentName ~= "" then
+						notifyPickupDetected("Prompt:" .. parentName)
+					end
+				end
+			end
+		end
+	end
+end)
+
+-- TP Lucky Block -> Grab -> Return Base Loop
+task.spawn(function()
+	while true do
+		task.wait(1.3)
+		if not State.TpReturnLoop then
+			continue
+		end
+		if not State.SavedBaseCFrame then
+			saveCurrentAsBase()
+		end
+		local jumpedToBlock = teleportToNearestLuckyBlock()
+		if jumpedToBlock then
+			task.wait(0.35)
+			triggerNearbyInteractions(22)
+			task.wait(0.25)
+			returnToBase()
+		end
+	end
+end)
+
+-- Auto Upgrade Loop
+task.spawn(function()
+	while true do
+		task.wait(1.1)
+		if not State.AutoUpgrade then
+			continue
+		end
+		local upgradeKeywords = { "upgrade", "jump", "speed", "slot", "base" }
+		for _, container in ipairs({ ReplicatedStorage, workspace }) do
+			for _, desc in ipairs(container:GetDescendants()) do
+				if not State.AutoUpgrade then
+					break
+				end
+				if desc:IsA("RemoteEvent") and nameMatches(desc, upgradeKeywords) then
+					pcall(function()
+						desc:FireServer()
+					end)
+				elseif desc:IsA("RemoteFunction") and nameMatches(desc, upgradeKeywords) then
+					pcall(function()
+						desc:InvokeServer()
+					end)
+				end
+			end
+		end
+	end
+end)
+
+-- Auto Rebirth & Auto Index Claim Loop
+task.spawn(function()
+	while true do
+		task.wait(2.0)
+		if State.AutoRebirth then
+			triggerRebirthOnce(true)
+		end
+		if State.AutoClaimIndex then
+			claimIndexRewardsOnce(true)
+		end
+		updateIndexOverview()
+	end
+end)
+
+-- Tabs & Controls
+local MainTab = Window:Tab({ Title = "Main", Icon = "house" })
+local TpTab = Window:Tab({ Title = "Teleports", Icon = "navigation" })
+local LuckyTab = Window:Tab({ Title = "Lucky Blocks", Icon = "package" })
+local RebirthTab = Window:Tab({ Title = "Rebirth", Icon = "refresh-cw" })
+local IndexTab = Window:Tab({ Title = "Index", Icon = "book-open" })
+local MoveTab = Window:Tab({ Title = "Movement", Icon = "zap" })
+
+-- Main Tab
+MainTab:Section({ Title = "Pickup & Automation" })
+
+pickupStatusParagraph = MainTab:Paragraph({
+	Title = "Live Pickup Status",
+	Desc = "State: Idle  |  Pickups: #0\nLast Trigger: None yet",
+})
+
+MainTab:Toggle({
+	Title = "Auto Return on Pickup",
+	Value = State.AutoReturnOnPickup,
+	Callback = function(on)
+		State.AutoReturnOnPickup = on
+		setDetectorStatus(on and "Idle" or "Paused")
+	end,
+})
+
+MainTab:Toggle({
+	Title = "TP Block -> Return Base Loop",
+	Value = State.TpReturnLoop,
+	Callback = function(on)
+		State.TpReturnLoop = on
+	end,
+})
+
+MainTab:Toggle({
+	Title = "Auto Grab / Collect",
+	Value = State.AutoCollect,
+	Callback = function(on)
+		State.AutoCollect = on
+	end,
+})
+
+MainTab:Toggle({
+	Title = "Auto Upgrade Remotes",
+	Value = State.AutoUpgrade,
+	Callback = function(on)
+		State.AutoUpgrade = on
+	end,
+})
+
+-- Teleports Tab
+TpTab:Section({ Title = "Base & Targets" })
+
+TpTab:Button({
+	Title = "Instant Return to Base",
+	Callback = function()
+		returnToBase()
+	end,
+})
+
+TpTab:Button({
+	Title = "Set Current Pos as Base",
+	Callback = function()
+		saveCurrentAsBase()
+	end,
+})
+
+TpTab:Button({
+	Title = "TP Nearest Lucky Block",
+	Callback = function()
+		teleportToNearestLuckyBlock()
+	end,
+})
+
+-- Lucky Blocks Tab
+LuckyTab:Section({ Title = "Live Lucky Block Scanner" })
+
+local function buildLuckyOptions(): { string }
+	local list = scanLuckyBlocks()
+	local options: { string } = {}
+	for i = 1, math.min(#list, 15) do
+		table.insert(options, string.format("%s [%d]", list[i].Name, list[i].Distance))
+	end
+	if #options == 0 then
+		table.insert(options, "None Detected")
+	end
+	return options
+end
+
+local initialOptions = buildLuckyOptions()
+State.SelectedLuckyName = initialOptions[1]
+
+luckyDropdown = LuckyTab:Dropdown({
+	Title = "Detected Lucky Blocks",
+	Values = initialOptions,
+	Value = initialOptions[1],
+	Callback = function(selected)
+		State.SelectedLuckyName = tostring(selected)
+	end,
+})
+
+LuckyTab:Button({
+	Title = "Refresh Live Lucky Blocks",
+	Callback = function()
+		local opts = buildLuckyOptions()
+		State.SelectedLuckyName = opts[1]
+		if luckyDropdown and luckyDropdown.Refresh then
+			pcall(function()
+				luckyDropdown:Refresh(opts)
+			end)
+		end
+		notify("Lucky Scan", string.format("Found %d target(s).", #latestLuckyList))
+	end,
+})
+
+LuckyTab:Button({
+	Title = "Teleport to Selected Lucky Block",
+	Callback = function()
+		teleportToSelectedLuckyBlock()
+	end,
+})
+
+task.spawn(function()
+	while true do
+		task.wait(2.5)
+		local opts = buildLuckyOptions()
+		if luckyDropdown and luckyDropdown.Refresh then
+			pcall(function()
+				luckyDropdown:Refresh(opts)
+			end)
+		end
+	end
+end)
+
+-- Rebirth Tab
+RebirthTab:Section({ Title = "Rebirth Controls" })
+
+rebirthStatusParagraph = RebirthTab:Paragraph({
+	Title = "Rebirth Status",
+	Desc = "Auto Rebirth: OFF  |  Attempts: 0\nLast Target: None yet",
+})
+
+RebirthTab:Toggle({
+	Title = "Auto Rebirth",
+	Value = State.AutoRebirth,
+	Callback = function(on)
+		State.AutoRebirth = on
+		refreshRebirthParagraph()
+	end,
+})
+
+RebirthTab:Button({
+	Title = "Instant Rebirth Now",
+	Callback = function()
+		triggerRebirthOnce(false)
+	end,
+})
+
+RebirthTab:Button({
+	Title = "TP to Rebirth Pad",
+	Callback = function()
+		teleportToRebirthPad()
+	end,
+})
+
+-- Index Tab
+IndexTab:Section({ Title = "Baddie Index & Rewards" })
+
+indexStatusParagraph = IndexTab:Paragraph({
+	Title = "Index Overview",
+	Desc = "Scanning index data...",
+})
+
+IndexTab:Toggle({
+	Title = "Auto Claim Index Rewards",
+	Value = State.AutoClaimIndex,
+	Callback = function(on)
+		State.AutoClaimIndex = on
+		updateIndexOverview()
+	end,
+})
+
+IndexTab:Button({
+	Title = "Claim Index Rewards Now",
+	Callback = function()
+		claimIndexRewardsOnce(false)
+	end,
+})
+
+IndexTab:Button({
+	Title = "TP to Unindexed Baddie / Block",
+	Callback = function()
+		teleportToMissingIndexBaddie()
+	end,
+})
+
+IndexTab:Button({
+	Title = "Refresh Index Stats",
+	Callback = function()
+		updateIndexOverview()
+		notify("Index Updated", "Refreshed discovered Baddie counts.", 2)
+	end,
+})
+
+-- Movement Tab
+MoveTab:Section({ Title = "Character Movement" })
+
+MoveTab:Toggle({
+	Title = "High Jump + Auto Jump",
+	Value = State.AutoJump,
+	Callback = function(on)
+		State.AutoJump = on
+		local _, hum = getCharacterParts()
+		if hum then
+			applyMovement(hum)
+		end
+	end,
+})
+
+MoveTab:Toggle({
+	Title = "Speed Boost",
+	Value = State.SpeedBoost,
+	Callback = function(on)
+		State.SpeedBoost = on
+		local _, hum = getCharacterParts()
+		if hum then
+			applyMovement(hum)
+		end
+	end,
+})
+
+MoveTab:Slider({
+	Title = "Walk Speed",
+	Step = 1,
+	Value = { Min = 16, Max = 120, Default = State.WalkSpeed },
+	Callback = function(value)
+		State.WalkSpeed = tonumber(value) or 32
+		local _, hum = getCharacterParts()
+		if hum then
+			applyMovement(hum)
+		end
+	end,
+})
+
+MoveTab:Toggle({
+	Title = "Noclip (Platforms)",
+	Value = State.Noclip,
+	Callback = function(on)
+		State.Noclip = on
+		if not on then
+			local char = LocalPlayer.Character
+			if char then
+				for _, desc in ipairs(char:GetDescendants()) do
+					if desc:IsA("BasePart") then
+						desc.CanCollide = true
+					end
+				end
+			end
+		end
+	end,
+})
+
+updateIndexOverview()
+MainTab:Select()
+notify("Jump To Steal Baddies!", "WindUI loaded with Rebirth & Index tabs.", 3)
