@@ -1,6 +1,6 @@
 --[[
-    Foxname - Murder Mystery 2
-    Maintained and secured by the Foxname Team.
+    BBY - KERR HUB
+    Maintained and secured by the KERRHUB Team.
 --]]
 task.defer(function()
 	pcall(function()
