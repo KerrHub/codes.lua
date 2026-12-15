@@ -1,1 +1,792 @@
-r
+--!strict
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+local Config = {
+	ESP = {
+		Enabled = false,
+		MaxDistance = 600,
+		ShowName = true,
+		ShowDistance = true,
+		BoxColor = Color3.fromRGB(255, 255, 255),
+		TextColor = Color3.fromRGB(240, 240, 240),
+	},
+	SilentAim = {
+		Enabled = false,
+		ShowFOV = false,
+		FOV = 180,
+		FOVColor = Color3.fromRGB(255, 183, 197),
+		TargetPart = "Head", -- toggles between "Head" and "HumanoidRootPart"
+		TeamCheck = false,
+	},
+	Movement = {
+		SpeedEnabled = false,
+		WalkSpeed = 28,
+		JumpEnabled = false,
+		JumpPower = 75,
+		NoclipEnabled = false,
+		AntiFlingEnabled = false,
+	},
+}
+
+-- ==========================================
+-- MINIMALIST BLACK UI + RE-OPEN BUBBLE
+-- ==========================================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "MMVControlUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+local guiParentOk = pcall(function()
+	ScreenGui.Parent = CoreGui
+end)
+if not guiParentOk then
+	ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+end
+
+-- Floating Re-open Button (when UI is hidden)
+local OpenBubble = Instance.new("TextButton")
+OpenBubble.Name = "OpenBubble"
+OpenBubble.Size = UDim2.new(0, 52, 0, 52)
+OpenBubble.Position = UDim2.new(0, 16, 0.45, 0)
+OpenBubble.BackgroundColor3 = Color3.fromRGB(16, 16, 16)
+OpenBubble.Text = "MMV"
+OpenBubble.TextColor3 = Color3.fromRGB(255, 192, 206)
+OpenBubble.Font = Enum.Font.GothamBold
+OpenBubble.TextSize = 13
+OpenBubble.Visible = false
+OpenBubble.AutoButtonColor = false
+OpenBubble.ZIndex = 20
+OpenBubble.Parent = ScreenGui
+
+local BubbleCorner = Instance.new("UICorner")
+BubbleCorner.CornerRadius = UDim.new(1, 0)
+BubbleCorner.Parent = OpenBubble
+
+local BubbleStroke = Instance.new("UIStroke")
+BubbleStroke.Color = Color3.fromRGB(255, 183, 197)
+BubbleStroke.Thickness = 1.2
+BubbleStroke.Parent = OpenBubble
+
+-- Main Window
+local FULL_WIDTH = 246
+local FULL_HEIGHT = 392
+local HEADER_HEIGHT = 36
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, FULL_WIDTH, 0, FULL_HEIGHT)
+MainFrame.Position = UDim2.new(0.5, -FULL_WIDTH * 0.5, 0.2, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(14, 14, 14)
+MainFrame.BorderSizePixel = 0
+MainFrame.ZIndex = 1
+MainFrame.Parent = ScreenGui
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 10)
+MainCorner.Parent = MainFrame
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Color3.fromRGB(45, 45, 45)
+MainStroke.Thickness = 1
+MainStroke.Parent = MainFrame
+
+-- Cherry Blossom Background Layer
+local PetalLayer = Instance.new("Frame")
+PetalLayer.Name = "PetalLayer"
+PetalLayer.Size = UDim2.new(1, 0, 1, 0)
+PetalLayer.Position = UDim2.new(0, 0, 0, 0)
+PetalLayer.BackgroundTransparency = 1
+PetalLayer.ClipsDescendants = true
+PetalLayer.ZIndex = 2
+PetalLayer.Parent = MainFrame
+
+-- Top Header Bar
+local Header = Instance.new("Frame")
+Header.Name = "Header"
+Header.Size = UDim2.new(1, 0, 0, HEADER_HEIGHT)
+Header.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+Header.BorderSizePixel = 0
+Header.ZIndex = 4
+Header.Parent = MainFrame
+
+local HeaderCorner = Instance.new("UICorner")
+HeaderCorner.CornerRadius = UDim.new(0, 10)
+HeaderCorner.Parent = Header
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.new(1, -74, 1, 0)
+TitleLabel.Position = UDim2.new(0, 12, 0, 0)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Text = "MMV"
+TitleLabel.TextColor3 = Color3.fromRGB(245, 245, 245)
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.TextSize = 14
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.ZIndex = 5
+TitleLabel.Parent = Header
+
+-- Hide Button ("x")
+local HideBtn = Instance.new("TextButton")
+HideBtn.Size = UDim2.new(0, 28, 0, 28)
+HideBtn.Position = UDim2.new(1, -34, 0, 4)
+HideBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+HideBtn.Text = "×"
+HideBtn.TextColor3 = Color3.fromRGB(255, 183, 197)
+HideBtn.Font = Enum.Font.GothamBold
+HideBtn.TextSize = 16
+HideBtn.AutoButtonColor = false
+HideBtn.ZIndex = 5
+HideBtn.Parent = Header
+
+local HideCorner = Instance.new("UICorner")
+HideCorner.CornerRadius = UDim.new(0, 6)
+HideCorner.Parent = HideBtn
+
+-- Minimize Button ("-" / "+")
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.new(0, 28, 0, 28)
+MinBtn.Position = UDim2.new(1, -66, 0, 4)
+MinBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+MinBtn.Text = "-"
+MinBtn.TextColor3 = Color3.fromRGB(240, 240, 240)
+MinBtn.Font = Enum.Font.GothamBold
+MinBtn.TextSize = 16
+MinBtn.AutoButtonColor = false
+MinBtn.ZIndex = 5
+MinBtn.Parent = Header
+
+local MinCorner = Instance.new("UICorner")
+MinCorner.CornerRadius = UDim.new(0, 6)
+MinCorner.Parent = MinBtn
+
+-- Scrollable Content
+local Content = Instance.new("ScrollingFrame")
+Content.Name = "Content"
+Content.Size = UDim2.new(1, -16, 1, -44)
+Content.Position = UDim2.new(0, 8, 0, 40)
+Content.BackgroundTransparency = 1
+Content.BorderSizePixel = 0
+Content.ScrollBarThickness = 3
+Content.ScrollBarImageColor3 = Color3.fromRGB(255, 183, 197)
+Content.CanvasSize = UDim2.new(0, 0, 0, 0)
+Content.AutomaticCanvasSize = Enum.AutomaticSize.Y
+Content.ZIndex = 4
+Content.Parent = MainFrame
+
+local ListLayout = Instance.new("UIListLayout")
+ListLayout.Padding = UDim.new(0, 7)
+ListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+ListLayout.Parent = Content
+
+-- Toggle Builder
+local function createToggle(labelText: string, defaultState: boolean, onToggle: (boolean) -> ())
+	local state = defaultState
+
+	local Row = Instance.new("TextButton")
+	Row.Size = UDim2.new(1, -4, 0, 40)
+	Row.BackgroundColor3 = Color3.fromRGB(22, 22, 22)
+	Row.BackgroundTransparency = 0.08
+	Row.Text = ""
+	Row.AutoButtonColor = false
+	Row.ZIndex = 5
+	Row.Parent = Content
+
+	local RowCorner = Instance.new("UICorner")
+	RowCorner.CornerRadius = UDim.new(0, 8)
+	RowCorner.Parent = Row
+
+	local RowStroke = Instance.new("UIStroke")
+	RowStroke.Color = Color3.fromRGB(40, 40, 40)
+	RowStroke.Thickness = 1
+	RowStroke.Parent = Row
+
+	local Label = Instance.new("TextLabel")
+	Label.Size = UDim2.new(1, -66, 1, 0)
+	Label.Position = UDim2.new(0, 11, 0, 0)
+	Label.BackgroundTransparency = 1
+	Label.Text = labelText
+	Label.TextColor3 = Color3.fromRGB(235, 235, 235)
+	Label.Font = Enum.Font.GothamMedium
+	Label.TextSize = 13
+	Label.TextXAlignment = Enum.TextXAlignment.Left
+	Label.ZIndex = 6
+	Label.Parent = Row
+
+	local Pill = Instance.new("Frame")
+	Pill.Size = UDim2.new(0, 42, 0, 22)
+	Pill.Position = UDim2.new(1, -52, 0.5, -11)
+	Pill.BackgroundColor3 = state and Color3.fromRGB(255, 183, 197) or Color3.fromRGB(48, 48, 48)
+	Pill.BorderSizePixel = 0
+	Pill.ZIndex = 6
+	Pill.Parent = Row
+
+	local PillCorner = Instance.new("UICorner")
+	PillCorner.CornerRadius = UDim.new(1, 0)
+	PillCorner.Parent = Pill
+
+	local Knob = Instance.new("Frame")
+	Knob.Size = UDim2.new(0, 16, 0, 16)
+	Knob.Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
+	Knob.BackgroundColor3 = state and Color3.fromRGB(16, 16, 16) or Color3.fromRGB(205, 205, 205)
+	Knob.BorderSizePixel = 0
+	Knob.ZIndex = 7
+	Knob.Parent = Pill
+
+	local KnobCorner = Instance.new("UICorner")
+	KnobCorner.CornerRadius = UDim.new(1, 0)
+	KnobCorner.Parent = Knob
+
+	Row.MouseButton1Click:Connect(function()
+		state = not state
+		Pill.BackgroundColor3 = state and Color3.fromRGB(255, 183, 197) or Color3.fromRGB(48, 48, 48)
+		Knob.Position = state and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
+		Knob.BackgroundColor3 = state and Color3.fromRGB(16, 16, 16) or Color3.fromRGB(205, 205, 205)
+		onToggle(state)
+	end)
+end
+
+-- Cycle Button Builder (for Aim Part)
+local function createCycleButton(prefixText: string, initialValue: string, options: { string }, onChange: (string) -> ())
+	local index = 1
+	for i, v in ipairs(options) do
+		if v == initialValue then
+			index = i
+			break
+		end
+	end
+
+	local Row = Instance.new("TextButton")
+	Row.Size = UDim2.new(1, -4, 0, 40)
+	Row.BackgroundColor3 = Color3.fromRGB(22, 22, 22)
+	Row.BackgroundTransparency = 0.08
+	Row.Text = ""
+	Row.AutoButtonColor = false
+	Row.ZIndex = 5
+	Row.Parent = Content
+
+	local RowCorner = Instance.new("UICorner")
+	RowCorner.CornerRadius = UDim.new(0, 8)
+	RowCorner.Parent = Row
+
+	local RowStroke = Instance.new("UIStroke")
+	RowStroke.Color = Color3.fromRGB(40, 40, 40)
+	RowStroke.Thickness = 1
+	RowStroke.Parent = Row
+
+	local Label = Instance.new("TextLabel")
+	Label.Size = UDim2.new(0.54, -10, 1, 0)
+	Label.Position = UDim2.new(0, 11, 0, 0)
+	Label.BackgroundTransparency = 1
+	Label.Text = prefixText
+	Label.TextColor3 = Color3.fromRGB(235, 235, 235)
+	Label.Font = Enum.Font.GothamMedium
+	Label.TextSize = 13
+	Label.TextXAlignment = Enum.TextXAlignment.Left
+	Label.ZIndex = 6
+	Label.Parent = Row
+
+	local ValueBadge = Instance.new("TextLabel")
+	ValueBadge.Size = UDim2.new(0.42, -6, 0, 24)
+	ValueBadge.Position = UDim2.new(0.56, 0, 0.5, -12)
+	ValueBadge.BackgroundColor3 = Color3.fromRGB(32, 32, 32)
+	ValueBadge.Text = options[index] == "HumanoidRootPart" and "Root" or options[index]
+	ValueBadge.TextColor3 = Color3.fromRGB(255, 183, 197)
+	ValueBadge.Font = Enum.Font.GothamBold
+	ValueBadge.TextSize = 12
+	ValueBadge.ZIndex = 6
+	ValueBadge.Parent = Row
+
+	local BadgeCorner = Instance.new("UICorner")
+	BadgeCorner.CornerRadius = UDim.new(0, 6)
+	BadgeCorner.Parent = ValueBadge
+
+	Row.MouseButton1Click:Connect(function()
+		index = (index % #options) + 1
+		local chosen = options[index]
+		ValueBadge.Text = chosen == "HumanoidRootPart" and "Root" or chosen
+		onChange(chosen)
+	end)
+end
+
+-- Populate Controls
+createToggle("ESP", Config.ESP.Enabled, function(v: boolean)
+	Config.ESP.Enabled = v
+end)
+
+createToggle("Silent Aim", Config.SilentAim.Enabled, function(v: boolean)
+	Config.SilentAim.Enabled = v
+end)
+
+createToggle("FOV Circle", Config.SilentAim.ShowFOV, function(v: boolean)
+	Config.SilentAim.ShowFOV = v
+end)
+
+createCycleButton("Aim Target", Config.SilentAim.TargetPart, { "Head", "HumanoidRootPart" }, function(chosen: string)
+	Config.SilentAim.TargetPart = chosen
+end)
+
+createToggle("Speed", Config.Movement.SpeedEnabled, function(v: boolean)
+	Config.Movement.SpeedEnabled = v
+end)
+
+createToggle("Jump", Config.Movement.JumpEnabled, function(v: boolean)
+	Config.Movement.JumpEnabled = v
+end)
+
+createToggle("Noclip", Config.Movement.NoclipEnabled, function(v: boolean)
+	Config.Movement.NoclipEnabled = v
+end)
+
+createToggle("Anti-Fling", Config.Movement.AntiFlingEnabled, function(v: boolean)
+	Config.Movement.AntiFlingEnabled = v
+end)
+
+-- Minimize & Hide Controls
+local minimized = false
+MinBtn.MouseButton1Click:Connect(function()
+	minimized = not minimized
+	Content.Visible = not minimized
+	MainFrame.Size = minimized and UDim2.new(0, FULL_WIDTH, 0, HEADER_HEIGHT) or UDim2.new(0, FULL_WIDTH, 0, FULL_HEIGHT)
+	MinBtn.Text = minimized and "+" or "-"
+end)
+
+HideBtn.MouseButton1Click:Connect(function()
+	MainFrame.Visible = false
+	OpenBubble.Visible = true
+end)
+
+OpenBubble.MouseButton1Click:Connect(function()
+	MainFrame.Visible = true
+	OpenBubble.Visible = false
+end)
+
+-- Dragging Support (Touch & Mouse)
+local dragging = false
+local dragStart: Vector3? = nil
+local startPos: UDim2? = nil
+
+Header.InputBegan:Connect(function(input: InputObject)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = input.Position
+		startPos = MainFrame.Position
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input: InputObject)
+	if dragging and dragStart and startPos then
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			local delta = input.Position - dragStart
+			MainFrame.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input: InputObject)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = false
+	end
+end)
+
+-- ==========================================
+-- CHERRY BLOSSOM BACKGROUND ANIMATION
+-- ==========================================
+type PetalItem = {
+	Frame: Frame,
+	X: number,
+	Y: number,
+	FallSpeed: number,
+	DriftSpeed: number,
+	SwayAmp: number,
+	SwayPhase: number,
+	RotSpeed: number,
+	Rot: number,
+}
+
+local Petals: { PetalItem } = {}
+local MAX_PETALS = 14
+local PetalColors = {
+	Color3.fromRGB(255, 183, 197),
+	Color3.fromRGB(255, 205, 216),
+	Color3.fromRGB(248, 165, 185),
+}
+
+local function resetPetal(petal: PetalItem, randomY: boolean)
+	local width = math.max(MainFrame.AbsoluteSize.X, 180)
+	local height = math.max(MainFrame.AbsoluteSize.Y, 120)
+
+	petal.X = math.random(8, width - 16)
+	petal.Y = randomY and math.random(0, height) or -16
+	petal.FallSpeed = math.random(18, 36)
+	petal.DriftSpeed = math.random(1.5, 3.2)
+	petal.SwayAmp = math.random(6, 16)
+	petal.SwayPhase = math.random() * math.pi * 2
+	petal.RotSpeed = math.random(-90, 90)
+	petal.Rot = math.random(0, 360)
+
+	petal.Frame.Size = UDim2.fromOffset(math.random(7, 11), math.random(5, 8))
+	petal.Frame.BackgroundColor3 = PetalColors[math.random(1, #PetalColors)]
+	petal.Frame.Rotation = petal.Rot
+	petal.Frame.Position = UDim2.fromOffset(petal.X, petal.Y)
+end
+
+for _ = 1, MAX_PETALS do
+	local pFrame = Instance.new("Frame")
+	pFrame.Name = "CherryPetal"
+	pFrame.BackgroundTransparency = 0.25
+	pFrame.BorderSizePixel = 0
+	pFrame.ZIndex = 3
+	pFrame.Parent = PetalLayer
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = pFrame
+
+	local item: PetalItem = {
+		Frame = pFrame,
+		X = 0,
+		Y = 0,
+		FallSpeed = 24,
+		DriftSpeed = 2,
+		SwayAmp = 10,
+		SwayPhase = 0,
+		RotSpeed = 45,
+		Rot = 0,
+	}
+	resetPetal(item, true)
+	table.insert(Petals, item)
+end
+
+local function updatePetals(dt: number)
+	if minimized or not MainFrame.Visible then
+		PetalLayer.Visible = false
+		return
+	end
+	PetalLayer.Visible = true
+
+	local height = MainFrame.AbsoluteSize.Y
+	local now = os.clock()
+
+	for _, petal in ipairs(Petals) do
+		petal.Y += petal.FallSpeed * dt
+		petal.Rot = (petal.Rot + petal.RotSpeed * dt) % 360
+
+		local swayOffset = math.sin(now * petal.DriftSpeed + petal.SwayPhase) * petal.SwayAmp
+		petal.Frame.Rotation = petal.Rot
+		petal.Frame.Position = UDim2.fromOffset(petal.X + swayOffset, petal.Y)
+
+		if petal.Y > height + 12 then
+			resetPetal(petal, false)
+		end
+	end
+end
+
+-- ==========================================
+-- MOVEMENT MODULE (SPEED, JUMP, NOCLIP, ANTI-FLING)
+-- ==========================================
+local function updateMovement()
+	local character = LocalPlayer.Character
+	if not character then
+		return
+	end
+
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+
+	if humanoid then
+		if Config.Movement.SpeedEnabled then
+			humanoid.WalkSpeed = Config.Movement.WalkSpeed
+		end
+
+		if Config.Movement.JumpEnabled then
+			humanoid.UseJumpPower = true
+			humanoid.JumpPower = Config.Movement.JumpPower
+		end
+	end
+
+	if Config.Movement.NoclipEnabled then
+		for _, part in ipairs(character:GetDescendants()) do
+			if part:IsA("BasePart") then
+				part.CanCollide = false
+			end
+		end
+	end
+
+	if Config.Movement.AntiFlingEnabled and root then
+		local vel = root.AssemblyLinearVelocity
+		local ang = root.AssemblyAngularVelocity
+		if vel.Magnitude > 140 then
+			root.AssemblyLinearVelocity = Vector3.zero
+		end
+		if ang.Magnitude > 60 then
+			root.AssemblyAngularVelocity = Vector3.zero
+		end
+	end
+end
+
+-- ==========================================
+-- ESP MODULE
+-- ==========================================
+type ESPVisuals = {
+	Box: Square?,
+	Label: Text?,
+}
+
+local ESPObjects: { [Player]: ESPVisuals } = {}
+local DrawingAvailable = typeof(Drawing) == "table" and typeof(Drawing.new) == "function"
+
+local function createESPVisuals(): ESPVisuals
+	if not DrawingAvailable then
+		return {}
+	end
+
+	local box = Drawing.new("Square")
+	box.Visible = false
+	box.Thickness = 1.5
+	box.Filled = false
+	box.Color = Config.ESP.BoxColor
+	box.Transparency = 1
+
+	local label = Drawing.new("Text")
+	label.Visible = false
+	label.Center = true
+	label.Outline = true
+	label.Size = 14
+	label.Color = Config.ESP.TextColor
+	label.Transparency = 1
+
+	return { Box = box, Label = label }
+end
+
+local function destroyESPVisuals(player: Player)
+	local visuals = ESPObjects[player]
+	if not visuals then
+		return
+	end
+	if visuals.Box then
+		pcall(function() visuals.Box:Remove() end)
+	end
+	if visuals.Label then
+		pcall(function() visuals.Label:Remove() end)
+	end
+	ESPObjects[player] = nil
+end
+
+local function isValidTarget(player: Player): (boolean, Model?, BasePart?)
+	if player == LocalPlayer then
+		return false, nil, nil
+	end
+	if Config.SilentAim.TeamCheck and LocalPlayer.Team and player.Team == LocalPlayer.Team then
+		return false, nil, nil
+	end
+
+	local character = player.Character
+	if not character then
+		return false, nil, nil
+	end
+
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then
+		return false, nil, nil
+	end
+
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local aimPart = (character:FindFirstChild(Config.SilentAim.TargetPart) :: BasePart?) or root
+	if not root or not aimPart then
+		return false, nil, nil
+	end
+
+	return true, character, aimPart
+end
+
+local function updateESP()
+	if not DrawingAvailable then
+		return
+	end
+
+	Camera = Workspace.CurrentCamera
+	if not Camera then
+		return
+	end
+
+	for player, visuals in pairs(ESPObjects) do
+		local valid, character, _ = isValidTarget(player)
+		local root = character and (character:FindFirstChild("HumanoidRootPart") :: BasePart?)
+
+		if not Config.ESP.Enabled or not valid or not root then
+			if visuals.Box then visuals.Box.Visible = false end
+			if visuals.Label then visuals.Label.Visible = false end
+			continue
+		end
+
+		local distance = (root.Position - Camera.CFrame.Position).Magnitude
+		if distance > Config.ESP.MaxDistance then
+			if visuals.Box then visuals.Box.Visible = false end
+			if visuals.Label then visuals.Label.Visible = false end
+			continue
+		end
+
+		local screenPos, onScreen = Camera:WorldToViewportPoint(root.Position)
+		if not onScreen or screenPos.Z <= 0 then
+			if visuals.Box then visuals.Box.Visible = false end
+			if visuals.Label then visuals.Label.Visible = false end
+			continue
+		end
+
+		local scaleFactor = 1 / (screenPos.Z * math.tan(math.rad(Camera.FieldOfView * 0.5)))
+		local boxHeight = math.clamp(scaleFactor * 1000, 14, 300)
+		local boxWidth = boxHeight * 0.6
+
+		if visuals.Box then
+			visuals.Box.Size = Vector2.new(boxWidth, boxHeight)
+			visuals.Box.Position = Vector2.new(screenPos.X - boxWidth * 0.5, screenPos.Y - boxHeight * 0.5)
+			visuals.Box.Visible = true
+		end
+
+		if visuals.Label then
+			local parts: { string } = {}
+			if Config.ESP.ShowName then
+				table.insert(parts, player.DisplayName)
+			end
+			if Config.ESP.ShowDistance then
+				table.insert(parts, string.format("[%dm]", math.floor(distance)))
+			end
+			visuals.Label.Text = table.concat(parts, " ")
+			visuals.Label.Position = Vector2.new(screenPos.X, screenPos.Y - boxHeight * 0.5 - 16)
+			visuals.Label.Visible = #parts > 0
+		end
+	end
+end
+
+for _, plr in ipairs(Players:GetPlayers()) do
+	if plr ~= LocalPlayer then
+		ESPObjects[plr] = createESPVisuals()
+	end
+end
+
+Players.PlayerAdded:Connect(function(plr: Player)
+	if plr ~= LocalPlayer then
+		ESPObjects[plr] = createESPVisuals()
+	end
+end)
+
+Players.PlayerRemoving:Connect(function(plr: Player)
+	destroyESPVisuals(plr)
+end)
+
+-- ==========================================
+-- SILENT AIM + FOV CIRCLE MODULE
+-- ==========================================
+local fovCircle = DrawingAvailable and Drawing.new("Circle") or nil
+if fovCircle then
+	fovCircle.Visible = false
+	fovCircle.Thickness = 1.2
+	fovCircle.NumSides = 64
+	fovCircle.Filled = false
+	fovCircle.Color = Config.SilentAim.FOVColor
+	fovCircle.Transparency = 0.85
+end
+
+local function updateFOVCircle()
+	if not fovCircle then
+		return
+	end
+	Camera = Workspace.CurrentCamera
+	local show = Config.SilentAim.Enabled and Config.SilentAim.ShowFOV and Camera ~= nil
+	fovCircle.Visible = show
+	if show and Camera then
+		fovCircle.Radius = Config.SilentAim.FOV
+		fovCircle.Position = Vector2.new(Camera.ViewportSize.X * 0.5, Camera.ViewportSize.Y * 0.5)
+	end
+end
+
+local function getClosestTargetToCenter(): BasePart?
+	Camera = Workspace.CurrentCamera
+	if not Camera then
+		return nil
+	end
+
+	local viewportSize = Camera.ViewportSize
+	local screenCenter = Vector2.new(viewportSize.X * 0.5, viewportSize.Y * 0.5)
+
+	local bestPart: BasePart? = nil
+	local shortestPixelDist = Config.SilentAim.FOV
+
+	for _, player in ipairs(Players:GetPlayers()) do
+		local valid, _, aimPart = isValidTarget(player)
+		if not valid or not aimPart then
+			continue
+		end
+
+		local screenPos, onScreen = Camera:WorldToViewportPoint(aimPart.Position)
+		if not onScreen or screenPos.Z <= 0 then
+			continue
+		end
+
+		local pixelDist = (Vector2.new(screenPos.X, screenPos.Y) - screenCenter).Magnitude
+		if pixelDist <= shortestPixelDist then
+			shortestPixelDist = pixelDist
+			bestPart = aimPart
+		end
+	end
+
+	return bestPart
+end
+
+if typeof(hookmetamethod) == "function" and typeof(getnamecallmethod) == "function" and typeof(newcclosure) == "function" then
+	local oldNamecall: ((...any) -> ...any)? = nil
+	oldNamecall = hookmetamethod(
+		game,
+		"__namecall",
+		newcclosure(function(self: Instance, ...: any): ...any
+			local method = getnamecallmethod()
+
+			if Config.SilentAim.Enabled and not checkcaller() then
+				local targetPart = getClosestTargetToCenter()
+
+				if targetPart then
+					if (method == "FireServer" or method == "InvokeServer") and self.Name == "ReplaceWithCombatRemoteName" then
+						local args = { ... }
+						if typeof(args[1]) == "Vector3" then
+							args[1] = targetPart.Position
+						elseif typeof(args[1]) == "CFrame" then
+							args[1] = CFrame.new(targetPart.Position)
+						end
+						return oldNamecall(self, table.unpack(args))
+					end
+
+					if method == "Raycast" and self == Workspace then
+						local args = { ... }
+						if typeof(args[1]) == "Vector3" and typeof(args[2]) == "Vector3" then
+							local origin: Vector3 = args[1]
+							local magnitude: number = (args[2] :: Vector3).Magnitude
+							args[2] = (targetPart.Position - origin).Unit * magnitude
+							return oldNamecall(self, table.unpack(args))
+						end
+					end
+				end
+			end
+
+			return oldNamecall(self, ...)
+		end)
+	)
+end
+
+RunService.RenderStepped:Connect(function(dt: number)
+	updatePetals(dt)
+	updateMovement()
+	updateESP()
+	updateFOVCircle()
+end)
