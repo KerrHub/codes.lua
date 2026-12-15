@@ -19,7 +19,7 @@ local function notifyMissingCapabilities()
 		for _ = 1, 10 do
 			local sent = pcall(function()
 				StarterGui:SetCore("SendNotification", {
-					Title = "YS HUB - AIRDROP ARENA",
+					Title = "KERR HUB",
 					Text = "Your current executor is missing required capabilities.",
 					Duration = 6,
 				})
