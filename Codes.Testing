@@ -811,7 +811,7 @@ local function startHub(): boolean
 
 	local announceToggles = false
 	local window = library:CreateWindow({
-		Title = "YS HUB - AIRDROP ARENA",
+		Title = "KERR HUB",
 		Icon = "crosshair",
 		Folder = SETTINGS_FOLDER,
 		Size = Vector2.new(620, 460),
