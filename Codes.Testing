@@ -339,10 +339,10 @@ do
 
 	local tbl2 = {
 		Title = "KERR HUB",
-		Icon = "rbxassetid://84344275614894",
+		Icon = "rbxassetid://118336970280138",
 		Author = "Murder Mystery 2",
 		Folder = "FVLV2",
-		Background = "rbxassetid://92296792990196",
+		Background = "rbxassetid://79603175323810",
 		Size = UDim2.fromOffset(math.clamp((workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)).X - 24, 320, 850), math.clamp((workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)).Y - 24, 240, 560)),
 	}
 
