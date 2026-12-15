@@ -830,7 +830,7 @@ local function startHub(): boolean
 			return
 		end
 		window:Notify({
-			Title = "YS HUB - AIRDROP ARENA",
+			Title = "KERR HUB",
 			Content = if on then `{name} enabled` else `{name} disabled`,
 			Kind = if on then "success" else "info",
 			Duration = 3,
